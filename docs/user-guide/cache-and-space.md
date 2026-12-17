@@ -120,13 +120,32 @@ nothing is asked. Untick it only if you are sure of the state of the storage.
 During the confirmation rclonefox may find cached copies of files that the storage does not list
 any more. It then stops and asks, giving their total size and number:
 
-> 31.4 GiB in 1,204 files are in the local cache but no longer on Work: they were deleted, renamed
-> or moved there. If that was on purpose, these copies only take up space; if not, they are the
-> last copy.
+> 31.4 GiB in 1,204 files are in the local cache but no longer on Work under that name. None of
+> them is waiting to be uploaded: each one was on Work and has been renamed, moved or deleted there
+> since, from another device or program.
+>
+> • 520 files probably renamed: the folder holds a file of the same size under another name
+> • 84 files in a folder that was renamed, moved or deleted
+> • 600 files deleted or moved to another folder
+>
+> If that was on purpose, these copies only take up space; if not, they are the last copy.
 >
 > Remove them as well?
 
-The details button of the box lists the files (up to 2,000 names).
+The three lines say what rclonefox could work out from the storage's own listing of each folder:
+
+| Line | What was found | What it usually means |
+| --- | --- | --- |
+| **probably renamed** | The folder is there and holds a file of exactly the same size under a name this cache does not have. | The file is still on the storage under its new name. |
+| **in a folder that was renamed, moved or deleted** | The folder itself is not on the storage any more. | The folder was renamed or moved with its files, or deleted. |
+| **deleted or moved to another folder** | The folder is there, without this file and without another of its size. | The file was deleted there, or moved somewhere else, or replaced by a converted version (a RAW photo developed to JPEG, for instance). |
+
+The details button of the box lists the files under each of these headings (up to 2,000 names).
+
+**These files are not uploads that failed.** A copy only appears here when rclone had marked it as
+identical to a file on the storage: it was uploaded, or downloaded, in full. That is why the check
+for [files not uploaded](#check-for-files-not-uploaded) does not report them: nothing was left to send. What
+changed since is on the storage's side.
 
 **Why this happens.** The cache is kept up to date by what you do through the mount on this
 computer. When a file is deleted, renamed or moved on the storage from somewhere else (another

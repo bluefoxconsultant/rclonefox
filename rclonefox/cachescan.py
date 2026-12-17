@@ -23,6 +23,7 @@ class Entry:
     atime: float
     mtime: float       # of the metadata file
     fingerprint: str = ""   # size and modified time of the remote copy this cache entry came from
+    absent: str = ""        # set by check_on_remote when the remote no longer lists it: renamed, folder or gone
 
 
 @dataclass
@@ -165,7 +166,9 @@ def check_on_remote(mount, entries, progress=None, cancelled=None):
 
     Returns (confirmed, absent, failed_dirs): entries the remote lists with the same size, entries
     it does not list at all (deleted, renamed or moved there), and the number of folders that could
-    not be listed. An entry listed with another size is in neither list.
+    not be listed. An entry listed with another size is in neither list. Each absent entry says why
+    in .absent: "folder" (its folder is not there), "renamed" (the folder holds a file of the same
+    size under a name this cache does not know, so most likely this one renamed) or "gone".
     progress(done, total) is called as folders are answered; cancelled is a threading.Event.
     """
     from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -189,9 +192,12 @@ def check_on_remote(mount, entries, progress=None, cancelled=None):
                 except rc.RcError:
                     failed_dirs += 1
                     continue
+                known = {os.path.basename(e.path) for e in by_dir[jobs[job]]}
+                other = {size for name, size in (sizes or {}).items() if name not in known}
                 for e in by_dir[jobs[job]]:
                     name = os.path.basename(e.path)
                     if sizes is None or name not in sizes:
+                        e.absent = "folder" if sizes is None else "renamed" if e.size in other else "gone"
                         absent.append(e)
                     elif sizes[name] == e.size:
                         confirmed.append(e)

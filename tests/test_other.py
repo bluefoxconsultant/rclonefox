@@ -188,6 +188,17 @@ class FreeSpace(unittest.TestCase):
         self.assertEqual(sorted(e.path for e in absent), ["docs/deleted.txt", "gone/x.bin"])
         self.assertEqual(failed, 1)         # docs/b.txt (another size) and broken/y.bin are in neither list
 
+    def test_absent_entries_say_why(self):
+        renamed, deleted, known = entry("photos/old.jpg"), entry("docs/deleted.txt", size=7), entry("docs/a.txt")
+        _confirmed, absent, _failed = self.check([renamed, deleted, known, entry("gone/x.bin")])
+        self.assertEqual({e.path: e.absent for e in absent},
+                         {"photos/old.jpg": "renamed",      # p.jpg has its size and is not in this cache
+                          "docs/deleted.txt": "gone",       # nothing of that size in docs
+                          "gone/x.bin": "folder"})
+        # a file of the same size that this cache also holds is not taken for the renamed one
+        _confirmed, absent, _failed = self.check([entry("docs/deleted.txt"), entry("docs/a.txt")])
+        self.assertEqual(absent[0].absent, "gone")
+
     def test_progress_reaches_the_total(self):
         seen = []
         self.check([entry("docs/a.txt"), entry("photos/p.jpg")], progress=lambda n, total: seen.append((n, total)))

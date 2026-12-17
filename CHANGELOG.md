@@ -21,7 +21,9 @@ First public release.
 - Free up local space confirms files with the storage several folders at a time and with one
   request per folder instead of two; it shows its progress, can be cancelled, and reports what it did.
 - Free up local space now asks what to do with cached copies the storage no longer has (deleted,
-  renamed or moved there) instead of silently keeping them.
+  renamed or moved there) instead of silently keeping them. The question says how many were
+  probably renamed, how many are in a folder that is gone and how many were deleted or moved, and
+  that none of them is an upload that failed.
 - New mounts put their remote-control socket in `$XDG_RUNTIME_DIR/rclonefox/`. Existing mounts
   keep working where they are.
 - The application ID is `io.github.bluefoxconsultant.rclonefox` (desktop file, icon). The command

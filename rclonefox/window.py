@@ -1224,13 +1224,26 @@ class MainWindow(QMainWindow):
             confirmed, absent, failed = result
             chosen = list(confirmed)
             if absent:
+                kinds = (("renamed", tr("{0} probably renamed: the folder holds a file of the same size under "
+                                        "another name")),
+                         ("folder", tr("{0} in a folder that was renamed, moved or deleted")),
+                         ("gone", tr("{0} deleted or moved to another folder")))
+                groups = [(text, sorted(e.path for e in absent if e.absent == kind)) for kind, text in kinds]
+                groups = [(text.format(plural(len(paths), 'file')), paths) for text, paths in groups if paths]
                 ask = QMessageBox(QMessageBox.Icon.Question, title, tr(
-                    "{0} in {1} are in the local cache but no longer on {2}: they were deleted, renamed or moved "
-                    "there. If that was on purpose, these copies only take up space; if not, they are the last "
-                    "copy.\n\nRemove them as well?").format(human_size(sum(e.disk for e in absent)),
-                                                           plural(len(absent), 'file'), name), parent=self)
+                    "{0} in {1} are in the local cache but no longer on {2} under that name. None of them is "
+                    "waiting to be uploaded: each one was on {2} and has been renamed, moved or deleted there "
+                    "since, from another device or program.").format(
+                        human_size(sum(e.disk for e in absent)), plural(len(absent), 'file'), name)
+                    + "\n\n" + "\n".join("• " + text for text, _paths in groups) + "\n\n"
+                    + tr("If that was on purpose, these copies only take up space; if not, they are the last "
+                         "copy.\n\nRemove them as well?"), parent=self)
                 ask.setTextFormat(Qt.TextFormat.PlainText)
-                ask.setDetailedText("\n".join(sorted(e.path for e in absent)[:2000]))
+                shown, lines = 2000, []
+                for text, paths in groups:
+                    lines += [text] + ["    " + p for p in paths[:shown]] + [""]
+                    shown = max(0, shown - len(paths))
+                ask.setDetailedText("\n".join(lines).rstrip())
                 yes = ask.addButton(tr("Remove them too"), QMessageBox.ButtonRole.DestructiveRole)
                 keep = ask.addButton(tr("Keep them"), QMessageBox.ButtonRole.RejectRole)
                 ask.setDefaultButton(keep)
