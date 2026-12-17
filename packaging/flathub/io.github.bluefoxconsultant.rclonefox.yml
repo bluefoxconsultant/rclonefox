@@ -48,4 +48,4 @@ modules:
       - type: git
         url: https://github.com/bluefoxconsultant/rclonefox.git
         tag: v0.7.0
-        commit: REPLACE_WITH_THE_COMMIT_OF_THE_TAG
+        commit: 1e2538671df77c8afed49f26920766059347327c
