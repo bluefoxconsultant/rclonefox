@@ -389,7 +389,15 @@ def config_file():
     except (OSError, subprocess.SubprocessError):
         return None
     last = (p.stdout.strip().splitlines() or [""])[-1].strip()
-    return last if p.returncode == 0 and last.startswith("/") and os.path.isfile(last) else None
+    if p.returncode != 0 or not last.startswith("/"):
+        return None
+    if not host.IN_FLATPAK:
+        return last if os.path.isfile(last) else None
+    try:        # the sandbox does not see rclone's configuration folder: ask the host
+        there = host.run(["test", "-f", last], timeout=20, stdin=subprocess.DEVNULL).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return last if there else None
 
 
 def _condition():
