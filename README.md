@@ -51,7 +51,10 @@ rclonefox
 **Arch Linux and derivatives**: `cd packaging && makepkg -si` builds and installs a package, with
 the Dolphin plugins system-wide.
 
-**Flatpak**: see [docs/flatpak.md](docs/flatpak.md). The Flatpak drives rclone on your system from
+**Flatpak**: download `rclonefox-0.7.0.flatpak` from the
+[releases page](https://github.com/bluefoxconsultant/rclonefox/releases) and run
+`flatpak install --user rclonefox-0.7.0.flatpak`. rclonefox is not on Flathub. See
+[docs/flatpak.md](docs/flatpak.md). The Flatpak drives rclone on your system from
 inside its sandbox; it has no file-manager integration.
 
 ## Documentation

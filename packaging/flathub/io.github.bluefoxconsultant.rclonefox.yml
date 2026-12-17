@@ -1,4 +1,4 @@
-# The manifest submitted to Flathub: the same as packaging/flatpak, built from a tagged release.
+# Builds the Flatpak from a tagged release: used for the bundle on the release page. See docs/publishing.md.
 id: io.github.bluefoxconsultant.rclonefox
 runtime: org.kde.Platform
 runtime-version: '6.11'

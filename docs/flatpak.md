@@ -4,6 +4,20 @@ rclonefox as a Flatpak is the same program in a sandbox. Because the mounts are 
 session, outside any sandbox, the Flatpak is a remote control: it runs `rclone`, `systemctl --user`
 and `journalctl --user` **on your system**, not inside itself.
 
+## Installing it
+
+rclonefox is not on Flathub. Each release on the
+[releases page](https://github.com/bluefoxconsultant/rclonefox/releases) carries a bundle:
+
+```sh
+flatpak install --user rclonefox-0.7.0.flatpak
+flatpak run io.github.bluefoxconsultant.rclonefox
+```
+
+The bundle names Flathub as the place to get its runtime (KDE Platform 6.11) from, so the Flathub
+remote must be set up. A bundle does not update itself: install the next release's bundle over it.
+You can also [build it yourself](#building-it-yourself).
+
 ## What you need on your system
 
 - **rclone 1.68 or newer** and FUSE 3, installed the ordinary way. The Flatpak does not contain rclone.

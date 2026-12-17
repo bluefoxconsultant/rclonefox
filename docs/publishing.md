@@ -35,7 +35,37 @@ the Flathub manifest both point at it.
 Repository settings worth switching on once: private vulnerability reporting (Settings > Security),
 issues, and the topics `rclone`, `qt6`, `linux`, `tray`, `nextcloud`.
 
+## The Flatpak bundle on the release page
+
+Each release carries `rclonefox-<version>.flatpak`, built from the tag with the manifest in
+`packaging/flathub/`:
+
+```sh
+flatpak run org.flatpak.Builder --user --force-clean --repo=repo build \
+    packaging/flathub/io.github.bluefoxconsultant.rclonefox.yml
+flatpak build-bundle repo rclonefox-0.7.0.flatpak io.github.bluefoxconsultant.rclonefox \
+    --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+gh release upload v0.7.0 rclonefox-0.7.0.flatpak
+```
+
 ## Flathub
+
+rclonefox is **not on Flathub**, and what follows is not a routine step.
+
+Flathub's requirements include a
+[generative AI policy](https://docs.flathub.org/docs/for-app-authors/requirements). As read in
+December 2026 it says, among other things, that submitters must disclose AI-generated code,
+documentation and packaging and its extent; that Flathub manifests must not contain AI-generated
+or AI-assisted content; that AI tools or agents must not open submission pull requests or write
+their commit messages, descriptions or replies; and that reviewers may reject a submission on the
+extent of generated material. Its localisation policy does not accept machine-generated
+translations.
+
+Most of rclonefox, its documentation, its translations and the manifests in `packaging/` were
+written with an AI assistant (see the commit trailers). A submission would therefore need a
+manifest written by hand, a pull request opened and answered by a person, a full disclosure, and
+it may still be refused. Read the current policy before spending time on it. The notes below
+describe the mechanics only.
 
 ### First submission
 
