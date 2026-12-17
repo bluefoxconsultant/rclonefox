@@ -1,0 +1,219 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import fnmatch
+import json
+import os
+import subprocess
+import sys
+import threading
+import types
+import unittest
+from unittest import mock
+
+from . import ROOT
+from rclonefox import cachescan, config, host, rc, services, store
+
+
+def service(title):
+    return next(s for s in services.SERVICES if s.label == title)
+
+
+class Services(unittest.TestCase):
+    def webdav(self, address):
+        return services.parameters(service("WebDAV"), {0: address, 1: "other", 2: "alex", 3: "secret"})
+
+    def test_https_is_accepted(self):
+        self.assertEqual(self.webdav("https://cloud.example.org/dav")["url"], "https://cloud.example.org/dav")
+
+    def test_http_only_on_your_own_network(self):
+        for address in ("http://192.168.1.5/dav", "http://nas.local/dav", "http://nas/dav", "http://localhost:8080/"):
+            self.webdav(address)
+        for address in ("http://cloud.example.org/dav", "http://8.8.8.8/", "ftp://cloud.example.org/", "cloud.example.org"):
+            with self.assertRaises(ValueError, msg=address):
+                self.webdav(address)
+
+    def test_required_fields(self):
+        with self.assertRaises(ValueError):
+            services.parameters(service("WebDAV"), {0: "", 2: "alex"})
+
+    def test_r2_endpoint_comes_from_the_account_id(self):
+        r2 = service("Cloudflare R2")
+        values = {i: "abc123" for i, _ in enumerate(r2.fields)}
+        params = services.parameters(r2, values)
+        self.assertEqual(params["provider"], "Cloudflare")
+        self.assertIn("abc123.r2.cloudflarestorage.com", params["endpoint"])
+
+    def test_only_real_passwords_are_obscured(self):
+        self.assertEqual(set(services.secret_params(service("WebDAV"))), {"pass"})
+        self.assertEqual(set(services.secret_params(service("Amazon S3"))), set())
+
+    def test_every_service_is_complete(self):
+        for s in services.SERVICES:
+            self.assertTrue(s.kind and s.label and s.family in dict(services.FAMILIES), s.label)
+
+
+class Rules(unittest.TestCase):
+    def test_a_rule_made_from_a_name_matches_only_that_name(self):
+        lp = config.literal_pattern
+        self.assertTrue(fnmatch.fnmatchcase("Photos [2023]/a.jpg", lp("Photos [2023]") + "/*"))
+        self.assertFalse(fnmatch.fnmatchcase("docs/thesis.odt", lp("*")))
+        self.assertTrue(fnmatch.fnmatchcase("a[1]?.txt", lp("a[1]?.txt")))
+        self.assertFalse(fnmatch.fnmatchcase("a1x.txt", lp("a[1]?.txt")))
+
+    def test_defaults_load_without_a_file(self):
+        cfg = config.load()
+        self.assertEqual(cfg["language"], "auto")
+        self.assertIsInstance(cfg["rules"], list)
+        self.assertIsInstance(cfg["pins"], list)
+
+
+class History(unittest.TestCase):
+    def test_impossible_timestamps_are_dropped(self):
+        os.makedirs(os.path.dirname(store.ACTIVITY_PATH), exist_ok=True)
+        with open(store.ACTIVITY_PATH, "w") as f:
+            f.write('{"t": 1e30, "mount": "a", "path": "x", "dir": "up"}\n'
+                    '{"t": NaN, "mount": "a", "path": "y", "dir": "up"}\n'
+                    'not json\n'
+                    '{"t": 1700000000, "mount": "a", "path": "z", "dir": "up"}\n')
+        self.assertEqual([e["path"] for e in store.Activity().entries], ["z"])
+
+
+class Language(unittest.TestCase):
+    def language(self, setting=None, **env):
+        path = os.path.join(os.environ["XDG_CONFIG_HOME"], "rclonefox", "config.json")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if setting is None:
+            if os.path.exists(path):
+                os.unlink(path)
+        else:
+            with open(path, "w") as f:
+                json.dump({"language": setting}, f)
+        clean = {k: v for k, v in os.environ.items() if k not in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG")}
+        try:
+            p = subprocess.run([sys.executable, "-c",
+                                f"import sys; sys.path.insert(0, {ROOT!r}); from rclonefox import i18n; print(i18n.LANGUAGE)"],
+                               capture_output=True, text=True, env={**clean, **env})
+        finally:
+            if os.path.exists(path):
+                os.unlink(path)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return p.stdout.strip()
+
+    def test_follows_the_session(self):
+        self.assertEqual(self.language(LANG="de_DE.UTF-8"), "de")
+        self.assertEqual(self.language(LANGUAGE="pt_BR:en", LANG="fr_FR.UTF-8"), "pt")
+        self.assertEqual(self.language(LANG="C"), "en")
+
+    def test_a_language_we_do_not_have_means_english(self):
+        self.assertEqual(self.language(LANGUAGE="nl", LANG="fr_FR.UTF-8"), "en")
+
+    def test_the_setting_wins(self):
+        self.assertEqual(self.language("it", LANG="de_DE.UTF-8"), "it")
+
+    def test_odd_settings_do_not_crash(self):
+        for value in (["fr"], {}, 5, "xx"):
+            self.assertEqual(self.language(value, LANG="en_GB.UTF-8"), "en")
+
+    def test_catalogues_match_the_program(self):
+        p = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "check_catalogue.py")], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stdout)
+
+
+class Host(unittest.TestCase):
+    def test_outside_a_sandbox_commands_run_as_they_are(self):
+        self.assertFalse(host.IN_FLATPAK)
+        self.assertEqual(host.argv(["rclone", "version"]), ["rclone", "version"])
+        self.assertIsNone(host.shared_runtime_dir())
+
+    def test_in_a_sandbox_commands_go_to_the_host(self):
+        with mock.patch.object(host, "IN_FLATPAK", True):
+            self.assertEqual(host.argv(["rclone", "version"])[:2], ["flatpak-spawn", "--host"])
+
+    def test_in_a_sandbox_secrets_travel_on_stdin_not_on_the_command_line(self):
+        seen = {}
+
+        def run(command, **kwargs):
+            seen["command"], seen["input"] = command, kwargs.get("input")
+            return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        with mock.patch.object(host, "IN_FLATPAK", True), mock.patch.object(host.subprocess, "run", run):
+            host.run(["rclone", "lsd", ":sftp:"], extra_env={"RCLONE_SFTP_PASS": "s3cret value"}, text=True)
+        self.assertNotIn("s3cret", " ".join(seen["command"]))
+        self.assertIn("RCLONE_SFTP_PASS=s3cret value\n", seen["input"])
+
+    def test_the_stdin_form_really_sets_the_variables(self):
+        script = host._WITH_ENV
+        p = subprocess.run(["sh", "-c", script, "sh", "sh", "-c", 'printf "%s|%s" "$A" "$B"'],
+                           input="A=one two\nB=$HOME `id` \"q\"\n", capture_output=True, text=True)
+        self.assertEqual(p.stdout, 'one two|$HOME `id` "q"')
+
+    def test_values_that_cannot_travel_are_refused(self):
+        with mock.patch.object(host, "IN_FLATPAK", True):
+            for bad in ({"A": "two\nlines"}, {"not a name": "x"}):
+                with self.assertRaises(RuntimeError):
+                    host.run(["true"], extra_env=bad)
+
+    def test_only_the_shared_folder_is_reachable_from_a_sandbox(self):
+        from rclonefox import discovery
+        runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+        inside = discovery.Mount(name="a", url=f"unix://{runtime}/rclonefox/rclone-a.sock")
+        outside = discovery.Mount(name="b", url=f"unix://{runtime}/rclone-b.sock")
+        self.assertTrue(discovery.reachable(outside))
+        with mock.patch.object(host, "IN_FLATPAK", True):
+            self.assertTrue(discovery.reachable(inside))
+            self.assertFalse(discovery.reachable(outside))
+            self.assertTrue(discovery.reachable(discovery.Mount(name="c", url="http://127.0.0.1:5572")))
+
+
+def entry(path, size=10):
+    return cachescan.Entry(path=path, size=size, disk=size, dirty=False, atime=0, mtime=0)
+
+
+class FreeSpace(unittest.TestCase):
+    REMOTE = {"docs": {"a.txt": 10, "b.txt": 99}, "photos": {"p.jpg": 10}}
+
+    def sizes(self, mount, folder):
+        if folder == "broken":
+            raise rc.RcError("timeout")
+        return self.REMOTE.get(folder)
+
+    def check(self, entries, **kwargs):
+        with mock.patch.object(cachescan, "_remote_sizes", self.sizes):
+            return cachescan.check_on_remote(None, entries, **kwargs)
+
+    def test_sorted_by_what_the_remote_says(self):
+        entries = [entry("docs/a.txt"), entry("docs/b.txt"), entry("docs/deleted.txt"), entry("photos/p.jpg"),
+                   entry("gone/x.bin"), entry("broken/y.bin")]
+        confirmed, absent, failed = self.check(entries)
+        self.assertEqual(sorted(e.path for e in confirmed), ["docs/a.txt", "photos/p.jpg"])
+        self.assertEqual(sorted(e.path for e in absent), ["docs/deleted.txt", "gone/x.bin"])
+        self.assertEqual(failed, 1)         # docs/b.txt (another size) and broken/y.bin are in neither list
+
+    def test_progress_reaches_the_total(self):
+        seen = []
+        self.check([entry("docs/a.txt"), entry("photos/p.jpg")], progress=lambda n, total: seen.append((n, total)))
+        self.assertEqual(seen[0], (0, 2))
+        self.assertEqual(seen[-1], (2, 2))
+
+    def test_cancel(self):
+        stop = threading.Event()
+        stop.set()
+        with self.assertRaises(cachescan.Cancelled):
+            self.check([entry("docs/a.txt")], cancelled=stop)
+
+    def test_missing_folder_is_an_answer_and_leaves_no_error_behind(self):
+        calls = []
+
+        def call(mount, method, params=None, timeout=10):
+            calls.append((method, params))
+            if method == "operations/list":
+                raise rc.RcError("error in ListJSON: directory not found")
+            return {}
+
+        with mock.patch.object(rc, "call", call):
+            self.assertIsNone(cachescan._remote_sizes(types.SimpleNamespace(source="Work:"), "gone"))
+        self.assertEqual(calls[0][1]["_group"], cachescan.CHECK_GROUP)
+        self.assertEqual(calls[1], ("core/stats-delete", {"group": cachescan.CHECK_GROUP}))
+
+
+if __name__ == "__main__":
+    unittest.main()

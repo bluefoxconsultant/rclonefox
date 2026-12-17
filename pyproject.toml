@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rclonefox"
+version = "0.7.0"
+description = "Tray app for rclone mounts: upload queue, free up space, keep on device, Dolphin integration"
+readme = "README.md"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Blue Fox" }]
+keywords = ["rclone", "tray", "cloud", "mount", "upload"]
+classifiers = [
+  "Environment :: X11 Applications :: Qt",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Topic :: System :: Filesystems",
+]
+requires-python = ">=3.11"
+dependencies = ["PyQt6"]
+
+[project.urls]
+Homepage = "https://github.com/bluefoxconsultant/rclonefox"
+Documentation = "https://github.com/bluefoxconsultant/rclonefox/blob/main/docs/user-guide/index.md"
+Issues = "https://github.com/bluefoxconsultant/rclonefox/issues"
+
+[project.gui-scripts]
+rclonefox = "rclonefox.__main__:main"
+
+[tool.setuptools]
+packages = ["rclonefox"]
+
+[tool.setuptools.package-data]
+rclonefox = ["assets/*.svg", "integrations/*.py", "locale/*.json"]

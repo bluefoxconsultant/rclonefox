@@ -1,0 +1,40 @@
+# Changelog
+
+Notable changes in each release. The format follows [Keep a Changelog](https://keepachangelog.com/).
+
+## 0.7.0 – 2026-12-17
+
+First public release.
+
+### Added
+- "Add storage account" assistant: Nextcloud; OneDrive, Google Drive, Dropbox, pCloud and Box
+  (sign-in in the browser); Amazon S3, Backblaze B2, Cloudflare R2, Wasabi and other S3-compatible
+  storage; SFTP, WebDAV, SMB and FTP. The connection can be tested before anything is saved.
+- SFTP: the server's key fingerprint is shown for confirmation before a password is sent, and the
+  mount then refuses any other server under that name.
+- Interface in French, Spanish, German, Brazilian Portuguese, Italian and Simplified Chinese.
+- Flatpak build, which runs rclone and the mount services on the host.
+- Compact panel from the tray icon, header cards, Problems tab, empty-state pages.
+- Unit tests (`python3 -m unittest discover -s tests -t .`) and a catalogue checker for translators.
+
+### Changed
+- Free up local space confirms files with the storage several folders at a time and with one
+  request per folder instead of two; it shows its progress, can be cancelled, and reports what it did.
+- Free up local space now asks what to do with cached copies the storage no longer has (deleted,
+  renamed or moved there) instead of silently keeping them.
+- New mounts put their remote-control socket in `$XDG_RUNTIME_DIR/rclonefox/`. Existing mounts
+  keep working where they are.
+- The application ID is `io.github.bluefoxconsultant.rclonefox` (desktop file, icon). The command
+  is still `rclonefox`.
+- Python 3.11 or newer is required.
+- Mount services use `fusermount3` when present and take the path of rclone's configuration from
+  rclone itself.
+
+### Fixed
+- A file saved again while it was uploading was shown as an upload error that could not be dismissed.
+- Dismissing an error is remembered across restarts of rclonefox.
+- Pause and resume give each mount its earlier speed limit back.
+- A mount that restarts quickly, or misses a single poll, is no longer reported as not responding.
+- Closing the window on a desktop without a tray now ends the program.
+- A session language rclonefox does not have now gives English rather than the next language found.
+- Editing a mount whose remote folder contains `%` or `$` keeps the name intact.

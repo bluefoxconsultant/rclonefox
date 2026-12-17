@@ -1,0 +1,53 @@
+# Builds the Flatpak from this working copy. See docs/flatpak.md.
+id: io.github.bluefoxconsultant.rclonefox
+runtime: org.kde.Platform
+runtime-version: '6.11'
+sdk: org.kde.Sdk
+base: com.riverbankcomputing.PyQt.BaseApp
+base-version: '6.11'
+command: rclonefox
+cleanup-commands:
+  - /app/cleanup-BaseApp.sh
+build-options:
+  env:
+    - BASEAPP_REMOVE_WEBENGINE=1
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # Nextcloud sign-in and public links are made by the app itself
+  - --share=network
+  # the tray icon
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=org.freedesktop.Notifications
+  # rclone, systemctl --user, journalctl --user and the OpenSSH tools are run on the host:
+  # the mounts are services of the user's session, which cannot live in a sandbox
+  - --talk-name=org.freedesktop.Flatpak
+  # the mounts' remote-control sockets (one private folder in the runtime directory)
+  - --filesystem=xdg-run/rclonefox:create
+  # the mount services rclonefox writes and reads
+  - --filesystem=xdg-config/systemd:create
+  # rclone's local cache: checked for files not uploaded, and emptied by "Free up local space"
+  - --filesystem=xdg-cache/rclone:create
+  # where the mounts appear
+  - --filesystem=~/rclone_mounts:create
+modules:
+  - name: rclonefox
+    buildsystem: simple
+    build-commands:
+      - install -d /app/share/rclonefox
+      - cp -r rclonefox /app/share/rclonefox/rclonefox
+      - python3 -m compileall -q /app/share/rclonefox
+      - install -Dm755 packaging/flatpak/rclonefox.sh /app/bin/rclonefox
+      - install -Dm644 data/io.github.bluefoxconsultant.rclonefox.desktop /app/share/applications/io.github.bluefoxconsultant.rclonefox.desktop
+      - install -Dm644 data/io.github.bluefoxconsultant.rclonefox.metainfo.xml /app/share/metainfo/io.github.bluefoxconsultant.rclonefox.metainfo.xml
+      - install -Dm644 rclonefox/assets/rclonefox.svg /app/share/icons/hicolor/scalable/apps/io.github.bluefoxconsultant.rclonefox.svg
+      - install -Dm644 LICENSE /app/share/licenses/io.github.bluefoxconsultant.rclonefox/LICENSE
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - .flatpak-builder
+          - build

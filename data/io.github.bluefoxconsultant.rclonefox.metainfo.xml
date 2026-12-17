@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<component type="desktop-application">
+  <id>io.github.bluefoxconsultant.rclonefox</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>rclonefox</name>
+  <summary>See and steer rclone mount uploads</summary>
+  <developer id="io.github.bluefoxconsultant">
+    <name>Blue Fox</name>
+  </developer>
+  <description>
+    <p>
+      rclonefox sits in the system tray and shows what your rclone mounts are doing: which files
+      are waiting to upload, which are uploading, what failed and why. It works with any storage
+      rclone can mount, such as Nextcloud, S3, SFTP, WebDAV, OneDrive, Google Drive or Dropbox.
+    </p>
+    <p>What you can do with it:</p>
+    <ul>
+      <li>See the upload queue of every mount, and move files to the front, hold them or release them</li>
+      <li>Limit or pause uploads, by hand or automatically on battery and on metered connections</li>
+      <li>Set priority rules, for example small documents first and large videos last</li>
+      <li>Free up local space by removing cached copies that are confirmed to be on the storage</li>
+      <li>Keep chosen files and folders on this device at all times</li>
+      <li>Check that nothing in the local cache was left without being uploaded</li>
+      <li>Add a storage account with a step-by-step assistant, including Nextcloud sign-in in the browser</li>
+      <li>Be told about upload errors, stalled uploads and conflicting versions</li>
+    </ul>
+    <p>
+      rclonefox does not sync by itself: it drives rclone, which must be installed on your system,
+      and runs each mount as a service of your session. The Flatpak version reaches rclone and those
+      services outside its sandbox. Status emblems and right-click menus in file managers need the
+      version installed from the project page instead.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.bluefoxconsultant.rclonefox.desktop</launchable>
+  <url type="homepage">https://github.com/bluefoxconsultant/rclonefox</url>
+  <url type="bugtracker">https://github.com/bluefoxconsultant/rclonefox/issues</url>
+  <url type="vcs-browser">https://github.com/bluefoxconsultant/rclonefox</url>
+  <url type="help">https://github.com/bluefoxconsultant/rclonefox/blob/main/docs/user-guide/index.md</url>
+  <url type="translate">https://github.com/bluefoxconsultant/rclonefox/blob/main/docs/translating.md</url>
+  <url type="contribute">https://github.com/bluefoxconsultant/rclonefox/blob/main/CONTRIBUTING.md</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The upload queue of a mount, with what is uploading now</caption>
+      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.7.0/docs/screenshots/main-window.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Adding a storage account</caption>
+      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.7.0/docs/screenshots/wizard-services.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>One mount: what is uploading, what is waiting, and the controls to reorder it</caption>
+      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.7.0/docs/screenshots/queue.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The compact panel that opens from the tray icon</caption>
+      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.7.0/docs/screenshots/compact-panel.png</image>
+    </screenshot>
+  </screenshots>
+  <branding>
+    <color type="primary" scheme_preference="light">#f6b26b</color>
+    <color type="primary" scheme_preference="dark">#7a3e12</color>
+  </branding>
+  <categories>
+    <category>Network</category>
+    <category>FileTransfer</category>
+  </categories>
+  <keywords>
+    <keyword>rclone</keyword>
+    <keyword>cloud</keyword>
+    <keyword>upload</keyword>
+    <keyword>mount</keyword>
+    <keyword>Nextcloud</keyword>
+    <keyword>S3</keyword>
+    <keyword>SFTP</keyword>
+    <keyword>WebDAV</keyword>
+  </keywords>
+  <provides>
+    <binary>rclonefox</binary>
+  </provides>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.7.0" date="2026-12-17">
+      <description>
+        <p>First public release.</p>
+        <ul>
+          <li>Assistant for adding storage accounts: Nextcloud, S3 and compatible, SFTP, WebDAV, SMB, FTP, and services that sign in through the browser</li>
+          <li>Seven interface languages</li>
+          <li>Free up local space is much faster, shows its progress, and asks about cached copies the storage no longer has</li>
+          <li>Flatpak version</li>
+        </ul>
+      </description>
+    </release>
+  </releases>
+</component>

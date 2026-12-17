@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/bluefoxconsultant/rclonefox/security/advisories/new
+    about: Please report vulnerabilities privately, not as an issue.
+  - name: Question about rclone itself
+    url: https://forum.rclone.org/
+    about: Mount flags, backends and rclone behaviour are best asked on the rclone forum.

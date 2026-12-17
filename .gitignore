@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.egg-info/
+/build/
+/dist/
+.flatpak-builder/
+/packaging/pkg/
+/packaging/src/
+/packaging/*.pkg.tar.*
+/repo/
+*.flatpak
+# local artwork and notes that are not part of the program
+/Imagerie/

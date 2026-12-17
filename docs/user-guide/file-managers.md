@@ -1,0 +1,248 @@
+# File managers
+
+rclonefox can add a right-click menu, and in two cases status emblems, to your file manager, so
+that you can act on files where you see them.
+
+| File manager | Right-click menu | Status emblems | How it is added |
+| --- | --- | --- | --- |
+| Dolphin (KDE) | Yes, only inside mounts | Yes, live | Two small compiled plugins |
+| Thunar (Xfce) | Yes, in every folder | No | Custom actions |
+| GNOME Files (Nautilus) | Yes, only inside mounts | Yes, when a folder is loaded | A Python extension |
+
+All three are installed and removed in **Settings > Preferences… > File managers**, with an
+**Install** / **Remove** button each, or from a terminal:
+
+    rclonefox integrate dolphin        # or: thunar, nautilus; several names can be given
+    rclonefox unintegrate thunar
+
+**Flatpak:** these integrations are not available in the Flatpak build, where the
+**File managers** tab is greyed out; they need the native install. See [Flatpak](../flatpak.md).
+
+The menus and emblems get their information from rclonefox. For the queue-related parts to be
+current, rclonefox must be running (the tray icon is enough).
+
+## Dolphin
+
+### Installing
+
+Press **Install** next to Dolphin in the preferences. This compiles two small plugins on your
+machine, which takes about half a minute, and installs them for your user in
+`~/.local/lib/qt6/plugins/kf6/`. When it is done a message shows the last lines of the build.
+
+Requirements: `g++`, and the development files of Qt 6 and KDE Frameworks 6 (KIO). If `g++` is
+missing, rclonefox says so; if the build fails, it shows the compiler's last lines.
+
+**The plugins are picked up after the next login.** Plasma only looks in your personal plugin
+folder if told to, and the installer adds a small file for that,
+`~/.config/plasma-workspace/env/rclonefox.sh`, which is read when the session starts. Log out and
+back in, then open Dolphin.
+
+If rclonefox was installed from a distribution package that already contains the plugins, they
+are installed system-wide and work at once. The button is then disabled: "Installed with the
+rclonefox package: remove the package to remove it."
+
+**Remove** deletes the two plugins and the session file.
+
+### Emblems
+
+Inside a mount, files and folders carry a small emblem:
+
+| Emblem | Meaning |
+| --- | --- |
+| Blue cloud in a white circle | **Only on the remote.** Nothing of it is in the local cache. Opening it downloads it. |
+| Green tick in a white circle | **On this device.** The file is in the local cache (and uploaded). |
+| White tick on a solid green circle | **Always kept.** The item is marked "always keep on this device", or is inside a folder that is. |
+| White arrows on a blue circle | **Waiting to upload.** The file is in the upload queue. A folder carries it when something inside it, at any depth, is waiting; so does the mount's own folder. |
+| None | A folder that has some of its content in the cache and nothing waiting. |
+
+Things to know:
+
+- A kept file that has not been downloaded yet shows the cloud until it is in the cache.
+- The emblems update by themselves: when the queue changes, and every 15 seconds for files that
+  became cached because you opened them.
+- A file being downloaded in part (a video you are skipping through) counts as on this device as
+  soon as something of it is cached.
+- **When rclonefox is not running**, the queue is not known. The plugin then reads rclone's own
+  record of each cached file: a file that is cached and not yet uploaded shows the arrows; folders
+  do not.
+- The plugin never touches the mount itself. It reads only rclonefox's state file and the local
+  cache folder, so a slow or stalled remote cannot freeze Dolphin.
+
+### Right-click menu
+
+Right-click one or more files or folders inside a mount: an **rclonefox** submenu appears. It
+shows **only when everything selected is inside a mount** rclonefox knows. Outside your mounts,
+Dolphin's menu is unchanged.
+
+The entries are described under [The right-click actions](#the-right-click-actions).
+
+## Thunar
+
+Press **Install** next to Thunar. rclonefox adds its entries to Thunar's *custom actions*, in an
+**rclonefox** submenu. Nothing is compiled.
+
+- The actions are written to `~/.config/Thunar/uca.xml`. Your own custom actions are kept. The
+  file as it was before is saved once next to it as `uca.xml.before-rclonefox`.
+- **Restart Thunar** to see them: `thunar -q`, then open it again.
+- Thunar cannot limit custom actions to certain folders, so **the entries show in every folder**.
+  Used outside a mount they do nothing except say "That is not inside an rclone mount."
+- There are no status emblems in Thunar.
+- The entries keep the language they were installed in. After changing rclonefox's language,
+  press **Remove** and **Install** again.
+- The public-link entry is labelled **Create public link… (Nextcloud)** and is offered for a
+  single item. On a mount that is not a Nextcloud account it only says so.
+
+**Remove** takes out the rclonefox actions and leaves the others.
+
+## GNOME Files (Nautilus)
+
+Press **Install** next to GNOME Files. rclonefox copies a Python extension to
+`~/.local/share/nautilus-python/extensions/` and the emblem pictures to your icon folder.
+
+- The extension needs the **nautilus-python** package (on Arch: `python-nautilus`). Without it
+  Nautilus ignores Python extensions; rclonefox tells you when the package seems to be missing.
+- **Restart Files** to load it: `nautilus -q`, then open it again.
+- The **rclonefox** submenu shows only inside mounts, for the selected items or, with a
+  right-click on the empty part of a folder, for that folder.
+- The emblems are the same as in Dolphin and follow the same rules, but they are worked out when
+  a folder is loaded. **Reload the folder (F5)** to see them change.
+
+**Remove** deletes the extension file.
+
+## The right-click actions
+
+The submenu is the same everywhere. Each action applies to the selected files; **on a folder it
+applies to everything inside it**, at any depth. The result is shown as a desktop notification.
+
+| Entry | What it does |
+| --- | --- |
+| **Always keep on this device** | Marks the items to be downloaded and kept in the local cache. rclonefox downloads them while it is running. See [Always keep on this device](cache-and-space.md#always-keep-on-this-device). |
+| **Free up space** | Removes the local cached copies of the items, once the remote confirms it has each file with the same size. Also stops keeping an item that was marked "always keep". |
+| **Upload first** | Moves the items' queued files to the front of the upload queue. |
+| **Upload last** | Moves them to the back of the queue. |
+| **Hold upload** | Holds them: they are not uploaded until released. |
+| **Release upload** | Releases held files. |
+| **Always upload this first** | Adds a priority rule: this file, or everything in this folder, always uploads first. |
+| **Always hold this** | Adds a priority rule: this file, or everything in this folder, is always held. |
+| **Forget rule for this** | Removes the rule made for exactly this file or folder. |
+| **Create public link…** | Nextcloud mounts only, one item at a time. See below. |
+
+Notes:
+
+- **Free up space** from a file manager works while the mount runs. Files rclone has open, files
+  waiting to upload and files kept on the device (inside a kept folder) are skipped. The
+  notification says what was freed and what was kept, for example "Freed 1.2 GiB from 85 files.
+  2 files still waiting to upload were kept."
+- The queue actions answer "Nothing there is waiting to upload." or "Nothing there is held." when
+  there is nothing to act on. Files that are already uploading cannot be moved.
+- The "always" entries create ordinary [priority rules](upload-queue.md#priority-rules), added at
+  the top of the list for that mount. You can see and edit them in **Queue > Priority rules…**.
+  They apply while rclonefox is running.
+- **Always hold this** means the files are not uploaded until you release them by hand. They
+  exist only on this computer meanwhile.
+
+In Dolphin and GNOME Files the menu texts follow the language rclonefox is running in.
+
+## Create public link… for Nextcloud
+
+On a mount that is a Nextcloud account, **Create public link…** makes a public, read-only link to
+one file or folder and puts it on the clipboard, ready to paste into a message.
+
+**To share a file or folder:**
+
+1. Right-click it inside the Nextcloud mount and choose **rclonefox > Create public link…**.
+2. If the item has no public link yet, confirm (see below).
+3. A notification shows the link, and it is on the clipboard.
+
+### Reuse of an existing link
+
+rclonefox first asks the server whether the item already has a public link. If it does, **that
+link is reused as it is**: nothing changes on the server, so nothing is asked, and the
+notification reads "Existing public link copied to the clipboard: …".
+
+### Confirmation
+
+Making a new link publishes the file, or the whole folder, so rclonefox asks first:
+
+> Make "Report.pdf" public?
+>
+> Anyone who gets the link will be able to open this file without signing in. The link has no
+> password and does not expire. You can remove it later in Nextcloud.
+
+For a folder the text says "this folder and everything in it". Press **Create public link** to go
+on, or **Cancel**. After **Cancel**: "No link was created."
+
+The new link is read-only, has no password and no expiry date. The notification reads "New public
+link copied to the clipboard: …".
+
+### Removing a link
+
+rclonefox does not remove links. Open Nextcloud in a browser, find the file or folder, open its
+sharing panel and delete the share link there. In the same place you can add a password or an
+expiry date to it.
+
+### Things to know
+
+- It works for one item at a time: "Choose one file or folder to share."
+- The mount must be a Nextcloud account, as made by **Add Nextcloud account…** (or a WebDAV
+  account set to Nextcloud or ownCloud with the server's files address). Otherwise: "… is not a
+  Nextcloud account, so it cannot make share links." In Dolphin and GNOME Files the entry is only
+  shown on Nextcloud mounts.
+- The link is put on the clipboard by the running rclonefox. If rclonefox is not running, the
+  link is still created and shown in the notification, but not copied.
+- The server can refuse (sharing by link disabled by the administrator, for example); its message
+  is shown.
+- The `openssl` program must be installed: rclonefox uses it to read the account's stored
+  password without exposing it on a command line.
+
+## The same actions from the command line
+
+Every menu entry runs the `rclonefox` command, which you can also use in a terminal or a script.
+Paths are files or folders inside a mount.
+
+| Command | Same as |
+| --- | --- |
+| `rclonefox keep PATH...` | Always keep on this device |
+| `rclonefox free PATH...` | Free up space |
+| `rclonefox first PATH...` | Upload first |
+| `rclonefox back PATH...` | Upload last |
+| `rclonefox hold PATH...` | Hold upload |
+| `rclonefox release PATH...` | Release upload |
+| `rclonefox always-first PATH...` | Always upload this first |
+| `rclonefox always-hold PATH...` | Always hold this |
+| `rclonefox forget PATH...` | Forget rule for this |
+| `rclonefox share PATH` | Create public link… |
+
+Options:
+
+| Option | Effect |
+| --- | --- |
+| `--quiet` | No desktop notification; the result is only printed. |
+| `--yes` | With `share`: do not ask before creating a public link. |
+| `--tray` | With no action: start the window hidden in the tray. |
+
+Examples:
+
+    rclonefox first ~/rclone_mounts/Work/Projects/offer.pdf
+    rclonefox hold ~/rclone_mounts/Work/Videos
+    rclonefox --quiet keep ~/rclone_mounts/Work/Handbook
+    rclonefox --yes share ~/rclone_mounts/Work/Public/price-list.pdf
+
+Details:
+
+- The result is printed and, unless `--quiet` is given, also sent as a notification (this needs
+  `notify-send`).
+- The command exits with 0 on success and 1 when nothing could be done (the path is not inside a
+  mount, the queue could not be changed, a link was not created).
+- In a terminal, `share` asks its question there (`[y/N]`); started from a file manager, it asks
+  in a small window.
+- The queue actions talk to the mount directly and work without the rclonefox window. `keep` and
+  the "always" rules are written to the settings file; the running rclonefox picks them up at
+  once, and otherwise at its next start.
+- `rclonefox --help` lists everything. The command-line help is in English.
+- `rclonefox --version` prints the version, for example `rclonefox 0.7.0`.
+- `free` from the command line or a file manager never asks about cached copies the storage no
+  longer lists: they are kept. The question is only asked by **Cache > Free up local space…** in
+  the window.
+
+The full description is in [Command line](../reference/command-line.md).

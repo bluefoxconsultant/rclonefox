@@ -1,0 +1,8 @@
+{
+    "KPlugin": {
+        "Name": "rclonefox",
+        "Description": "Upload order, keep on this device and free up space for files in rclone mounts",
+        "Icon": "rclonefox",
+        "MimeTypes": ["application/octet-stream", "inode/directory"]
+    }
+}

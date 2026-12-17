@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install what the tests need
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libxkbcommon0 libdbus-1-3 libfontconfig1 libgl1
+          python -m pip install PyQt6
+      - name: Source compiles
+        run: python -m compileall -q rclonefox tests tools
+      - name: Unit tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -t . -v
+      - name: Translation catalogues
+        run: python tools/check_catalogue.py
+      - name: Program imports with a display-less Qt
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -c "from rclonefox import window, dialogs, wizard, ctl; print('ok')"
+
+  metadata:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends appstream desktop-file-utils
+      - run: appstreamcli validate --no-net data/*.metainfo.xml
+      - run: desktop-file-validate data/*.desktop
+      - name: Version numbers agree
+        run: |
+          v=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' rclonefox/__init__.py)
+          grep -q "^version = \"$v\"" pyproject.toml
+          grep -q "^pkgver=$v$" packaging/PKGBUILD
+          grep -q "<release version=\"$v\"" data/*.metainfo.xml
+          grep -q "^## $v " CHANGELOG.md

@@ -1,0 +1,24 @@
+[Desktop Entry]
+Type=Application
+Name=rclonefox
+GenericName=Cloud storage monitor
+GenericName[fr]=Suivi du stockage en ligne
+GenericName[de]=Cloud-Speicher-Monitor
+GenericName[es]=Monitor de almacenamiento en la nube
+GenericName[it]=Monitor dell'archiviazione cloud
+GenericName[pt_BR]=Monitor de armazenamento em nuvem
+GenericName[zh_CN]=云存储监视器
+Comment=Watch and steer the upload queues of rclone mounts
+Comment[fr]=Surveiller et piloter les files d'envoi des montages rclone
+Comment[de]=Upload-Warteschlangen von rclone-Mounts beobachten und steuern
+Comment[es]=Ver y controlar las colas de subida de los montajes de rclone
+Comment[it]=Controllare e gestire le code di caricamento dei mount di rclone
+Comment[pt_BR]=Acompanhar e controlar as filas de envio das montagens do rclone
+Comment[zh_CN]=查看并控制 rclone 挂载的上传队列
+Exec=rclonefox
+Icon=io.github.bluefoxconsultant.rclonefox
+Terminal=false
+Categories=Network;FileTransfer;Qt;
+Keywords=rclone;cloud;sync;upload;mount;nextcloud;s3;sftp;webdav;onedrive;
+StartupWMClass=rclonefox
+StartupNotify=true

@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds an Arch package from this working copy:
+#   cd packaging && BUILDDIR=/tmp/rclonefox-build PKGDEST=/tmp makepkg -f
+#   sudo pacman -U /tmp/rclonefox-*.pkg.tar.zst
+# The package installs the Dolphin plugins system-wide, so they work without logging out.
+pkgname=rclonefox
+pkgver=0.7.0
+pkgrel=1
+pkgdesc="Tray app for rclone mounts: upload queue, free up space, keep on device, file-manager integration"
+arch=('x86_64')
+url="https://github.com/bluefoxconsultant/rclonefox"
+license=('GPL-3.0-or-later')
+depends=('rclone' 'python' 'python-pyqt6' 'qt6-svg' 'kio' 'fuse3' 'openssl')
+makedepends=('gcc')
+optdepends=('libnotify: notifications for actions started from a file manager'
+            'python-nautilus: right-click menu and emblems in GNOME Files'
+            'openssh: SFTP accounts (checking which server answers)')
+options=('!debug')
+
+package() {
+  local src="$startdir/.." id=io.github.bluefoxconsultant.rclonefox
+  install -d "$pkgdir/usr/share/rclonefox" "$pkgdir/usr/bin"
+  cp -r "$src/rclonefox" "$pkgdir/usr/share/rclonefox/rclonefox"
+  cp -r "$src/dolphin-plugin" "$pkgdir/usr/share/rclonefox/dolphin-plugin"
+  find "$pkgdir/usr/share/rclonefox" -name __pycache__ -type d -prune -exec rm -rf {} +
+  install -Dm644 "$src/README.md" "$pkgdir/usr/share/doc/rclonefox/README.md"
+  cp -r "$src/docs/user-guide" "$src/docs/reference" "$src/docs/screenshots" "$pkgdir/usr/share/doc/rclonefox/"
+  install -m644 "$src"/docs/*.md "$pkgdir/usr/share/doc/rclonefox/"
+  install -Dm644 "$src/LICENSE" "$pkgdir/usr/share/licenses/rclonefox/LICENSE"
+  install -Dm644 "$src/rclonefox/assets/rclonefox.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/$id.svg"
+  install -m644 "$src/rclonefox/assets/rclonefox.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/rclonefox.svg"
+  install -Dm644 "$src/data/$id.desktop" "$pkgdir/usr/share/applications/$id.desktop"
+  install -Dm644 "$src/data/$id.metainfo.xml" "$pkgdir/usr/share/metainfo/$id.metainfo.xml"
+
+  cat > "$pkgdir/usr/bin/rclonefox" <<'LAUNCHER'
+#!/bin/sh
+PYTHONPATH="/usr/share/rclonefox${PYTHONPATH:+:$PYTHONPATH}" exec python3 -P -m rclonefox "$@"
+LAUNCHER
+  chmod 755 "$pkgdir/usr/bin/rclonefox"
+
+  SYSTEM=1 PLUGINS="$pkgdir/usr/lib/qt6/plugins" DATA="$pkgdir/usr/share" BINDIR="$pkgdir/usr/bin" \
+    sh "$src/dolphin-plugin/build.sh"
+  chmod -R u=rwX,go=rX "$pkgdir/usr"
+}
