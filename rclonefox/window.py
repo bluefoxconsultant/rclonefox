@@ -1288,6 +1288,10 @@ class MainWindow(QMainWindow):
             skipped = len(chosen) - removed
             if skipped > 0:
                 text += " " + tr("{0} in use or changed meanwhile were left alone.").format(plural(skipped, 'file'))
+            renamed = sum(1 for e in chosen if e.found_as)
+            if renamed:
+                text += " " + tr("{0} among those removed had been renamed on {1}: the same content is there "
+                                 "under another name, as its checksum shows.").format(plural(renamed, 'file'), name)
             self.say(text)
             self.start_scan([name])
             if self.isVisible():

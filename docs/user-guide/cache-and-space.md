@@ -132,11 +132,19 @@ any more. It then stops and asks, giving their total size and number:
 >
 > Remove them as well?
 
+**Renamed files proven by checksum are not in this question.** For each cached copy rclone notes
+the checksum (SHA-1 on Nextcloud, for instance) of the file on the storage it matches. When a copy
+is missing under its name but the folder holds a file of the same size, rclonefox asks the storage
+for the checksums of that folder. A file there with the very same checksum is the same content
+under a new name: the copy is then counted as confirmed and removed without asking, and the result
+says how many such files there were. Storage that gives no checksums, and copies for which rclone
+noted none, fall back to the "probably renamed" line below.
+
 The three lines say what rclonefox could work out from the storage's own listing of each folder:
 
 | Line | What was found | What it usually means |
 | --- | --- | --- |
-| **probably renamed** | The folder is there and holds a file of exactly the same size under a name this cache does not have. | The file is still on the storage under its new name. |
+| **probably renamed** | The folder is there and holds a file of exactly the same size under a name this cache does not have, and no checksum was available to settle it. | The file is still on the storage under its new name. |
 | **in a folder that was renamed, moved or deleted** | The folder itself is not on the storage any more. | The folder was renamed or moved with its files, or deleted. |
 | **deleted or moved to another folder** | The folder is there, without this file and without another of its size. | The file was deleted there, or moved somewhere else, or replaced by a converted version (a RAW photo developed to JPEG, for instance). |
 

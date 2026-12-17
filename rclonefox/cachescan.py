@@ -24,6 +24,7 @@ class Entry:
     mtime: float       # of the metadata file
     fingerprint: str = ""   # size and modified time of the remote copy this cache entry came from
     absent: str = ""        # set by check_on_remote when the remote no longer lists it: renamed, folder or gone
+    found_as: str = ""      # set by check_on_remote: the other name the remote has the same content under
 
 
 @dataclass
@@ -138,17 +139,28 @@ class Cancelled(Exception):
     pass
 
 
-def _remote_sizes(mount, folder):
-    """{file name: size} for a folder on the remote, or None when the folder is not there.
+HASH_NAMES = {32: "md5", 40: "sha1", 64: "sha256"}     # by the length of the checksum in a fingerprint
+
+
+def _checksum(entry):
+    """(type, value) of the remote checksum rclone noted for this cached copy, or (None, "")."""
+    value = entry.fingerprint.rpartition(",")[2].strip().lower() if entry.fingerprint.count(",") >= 2 else ""
+    return HASH_NAMES.get(len(value)), value
+
+
+def _listing(mount, folder, hash_type=None):
+    """The files of a folder on the remote, or None when the folder is not there.
 
     One listing, no question beforehand: on a slow server every request counts. A missing folder
     makes rclone count an error; it is counted in a group of its own, which is deleted at once so
     that the mount does not show an error that is not one.
     """
+    opt = {"noModTime": True, "noMimeType": True}
+    if hash_type:
+        opt.update(showHash=True, hashTypes=[hash_type])
     try:
         listing = rc.call(mount, "operations/list",
-                          {"fs": mount.source, "remote": folder, "_group": CHECK_GROUP,
-                           "opt": {"noModTime": True, "noMimeType": True}}, timeout=120)
+                          {"fs": mount.source, "remote": folder, "_group": CHECK_GROUP, "opt": opt}, timeout=120)
     except rc.RcError as e:
         try:
             rc.call(mount, "core/stats-delete", {"group": CHECK_GROUP}, timeout=10)
@@ -157,18 +169,70 @@ def _remote_sizes(mount, folder):
         if "directory not found" in str(e).lower():
             return None
         raise
-    return {i["Name"]: i.get("Size") for i in listing.get("list") or []
-            if isinstance(i, dict) and "Name" in i and not i.get("IsDir")}
+    return [i for i in listing.get("list") or [] if isinstance(i, dict) and "Name" in i and not i.get("IsDir")]
+
+
+def _remote_sizes(mount, folder):
+    """{file name: size} for a folder on the remote, or None when the folder is not there."""
+    files = _listing(mount, folder)
+    return None if files is None else {i["Name"]: i.get("Size") for i in files}
+
+
+def _remote_checksums(mount, folder, hash_type):
+    """{checksum: file name} for a folder on the remote; empty when it cannot be had."""
+    try:
+        files = _listing(mount, folder, hash_type) or []
+    except rc.RcError:
+        return {}
+    found = {}
+    for i in files:
+        value = (i.get("Hashes") or {}).get(hash_type) if isinstance(i.get("Hashes"), dict) else None
+        if isinstance(value, str) and value:
+            found[value.lower()] = i["Name"]
+    return found
+
+
+def _check_folder(mount, folder, entries):
+    """(confirmed, absent) for the entries of one folder. Raises RcError when it cannot be listed."""
+    sizes = _remote_sizes(mount, folder)
+    known = {os.path.basename(e.path) for e in entries}
+    other = {size for name, size in (sizes or {}).items() if name not in known}
+    confirmed, absent = [], []
+    for e in entries:
+        name = os.path.basename(e.path)
+        if sizes is None or name not in sizes:
+            e.absent = "folder" if sizes is None else "renamed" if e.size in other else "gone"
+            absent.append(e)
+        elif sizes[name] == e.size:
+            confirmed.append(e)
+    # "renamed" so far only means a file of that size is there. Where rclone noted the checksum of
+    # the remote copy, ask the remote for its checksums: the same one under another name proves it.
+    types = {_checksum(e)[0] for e in absent if e.absent == "renamed"} - {None}
+    for hash_type in sorted(types):
+        sums = _remote_checksums(mount, folder, hash_type)
+        if not sums:
+            continue            # this remote gives none: those entries stay "probably renamed"
+        for e in [e for e in absent if e.absent == "renamed" and _checksum(e)[0] == hash_type]:
+            if _checksum(e)[1] in sums:
+                e.absent, e.found_as = "", sums[_checksum(e)[1]]
+                absent.remove(e)
+                confirmed.append(e)
+            else:
+                e.absent = "gone"       # same size, other content: not this file under a new name
+    return confirmed, absent
 
 
 def check_on_remote(mount, entries, progress=None, cancelled=None):
     """Sort entries by what the remote itself says. One listing per folder, several at a time.
 
-    Returns (confirmed, absent, failed_dirs): entries the remote lists with the same size, entries
-    it does not list at all (deleted, renamed or moved there), and the number of folders that could
-    not be listed. An entry listed with another size is in neither list. Each absent entry says why
-    in .absent: "folder" (its folder is not there), "renamed" (the folder holds a file of the same
-    size under a name this cache does not know, so most likely this one renamed) or "gone".
+    Returns (confirmed, absent, failed_dirs): entries the remote has, entries it does not list
+    (deleted, renamed or moved there), and the number of folders that could not be listed. An
+    entry listed with another size is in neither list.
+    Confirmed means listed under the same name with the same size, or, with .found_as set to the
+    new name, listed in the same folder under another name with the very checksum rclone noted
+    for this copy. Each absent entry says why in .absent: "folder" (its folder is not there),
+    "renamed" (the folder holds a file of the same size under a name this cache does not know, and
+    no checksum could settle it) or "gone".
     progress(done, total) is called as folders are answered; cancelled is a threading.Event.
     """
     from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -179,7 +243,7 @@ def check_on_remote(mount, entries, progress=None, cancelled=None):
     if progress:
         progress(0, len(by_dir))
     with ThreadPoolExecutor(max_workers=CHECKERS) as pool:
-        jobs = {pool.submit(_remote_sizes, mount, folder): folder for folder in sorted(by_dir)}
+        jobs = {pool.submit(_check_folder, mount, folder, by_dir[folder]): folder for folder in sorted(by_dir)}
         try:
             for job in as_completed(jobs):
                 if cancelled is not None and cancelled.is_set():
@@ -188,19 +252,12 @@ def check_on_remote(mount, entries, progress=None, cancelled=None):
                 if progress:
                     progress(done, len(by_dir))
                 try:
-                    sizes = job.result()
+                    found, missing = job.result()
                 except rc.RcError:
                     failed_dirs += 1
                     continue
-                known = {os.path.basename(e.path) for e in by_dir[jobs[job]]}
-                other = {size for name, size in (sizes or {}).items() if name not in known}
-                for e in by_dir[jobs[job]]:
-                    name = os.path.basename(e.path)
-                    if sizes is None or name not in sizes:
-                        e.absent = "folder" if sizes is None else "renamed" if e.size in other else "gone"
-                        absent.append(e)
-                    elif sizes[name] == e.size:
-                        confirmed.append(e)
+                confirmed += found
+                absent += missing
         finally:
             for job in jobs:
                 job.cancel()        # those not started yet; the few in flight finish on their own

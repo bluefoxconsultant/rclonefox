@@ -199,6 +199,31 @@ class FreeSpace(unittest.TestCase):
         _confirmed, absent, _failed = self.check([entry("docs/deleted.txt"), entry("docs/a.txt")])
         self.assertEqual(absent[0].absent, "gone")
 
+    def test_checksum_proves_a_rename(self):
+        sha = lambda c: c * 40
+        def fp(c): return f"10,2026-01-01 00:00:00 +0000 UTC,{sha(c)}"
+        proven, other_content, no_sum = entry("photos/old.jpg"), entry("photos/other.jpg"), entry("photos/nosum.jpg")
+        proven.fingerprint, other_content.fingerprint, no_sum.fingerprint = fp("a"), fp("b"), "10,2026-01-01,"
+        asked = []
+        def sums(mount, folder, hash_type):
+            asked.append((folder, hash_type))
+            return {sha("a"): "p.jpg"}
+        with mock.patch.object(cachescan, "_remote_checksums", sums):
+            confirmed, absent, _failed = self.check([proven, other_content, no_sum, entry("docs/deleted.txt", size=7)])
+        self.assertEqual([(e.path, e.found_as) for e in confirmed], [("photos/old.jpg", "p.jpg")])
+        self.assertEqual({e.path: e.absent for e in absent},
+                         {"photos/other.jpg": "gone",       # same size as p.jpg, another checksum
+                          "photos/nosum.jpg": "renamed",    # no checksum to compare: still only probable
+                          "docs/deleted.txt": "gone"})
+        self.assertEqual(asked, [("photos", "sha1")])       # only where a rename was possible
+
+    def test_remote_without_checksums_changes_nothing(self):
+        e = entry("photos/old.jpg")
+        e.fingerprint = "10,2026-01-01 00:00:00 +0000 UTC," + "a" * 32
+        with mock.patch.object(cachescan, "_remote_checksums", lambda *a: {}):
+            confirmed, absent, _failed = self.check([e])
+        self.assertEqual((confirmed, absent[0].absent), ([], "renamed"))
+
     def test_progress_reaches_the_total(self):
         seen = []
         self.check([entry("docs/a.txt"), entry("photos/p.jpg")], progress=lambda n, total: seen.append((n, total)))

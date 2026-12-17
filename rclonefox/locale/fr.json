@@ -600,6 +600,7 @@
   "{0} in the cache could not be uploaded and are being retried": "{0} du cache n'ont pas pu être envoyé(s) ; nouvel essai en cours",
   "{0} in the local cache are not uploaded and not in the upload queue. Open Cache > Show last check for the list.": "{0} du cache local ne sont ni envoyé(s) ni dans la file d'envoi. Ouvrez Cache > Afficher la dernière vérification pour la liste.",
   "{0} in use or changed meanwhile were left alone.": "{0} en cours d'utilisation ou modifié(s) entre-temps, laissé(s) en place.",
+  "{0} among those removed had been renamed on {1}: the same content is there under another name, as its checksum shows.": "{0} parmi ceux retirés avaient été renommés sur {1} : le même contenu s'y trouve sous un autre nom, comme le montre sa somme de contrôle.",
   "If that was on purpose, these copies only take up space; if not, they are the last copy.\n\nRemove them as well?": "Si c'était voulu, ces copies ne font qu'occuper de la place ; sinon, ce sont les dernières copies.\n\nLes retirer aussi ?",
   "{0} deleted or moved to another folder": "{0} supprimés ou déplacés vers un autre dossier",
   "{0} in a folder that was renamed, moved or deleted": "{0} dans un dossier qui a été renommé, déplacé ou supprimé",

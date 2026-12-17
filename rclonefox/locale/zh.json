@@ -601,6 +601,7 @@
   "{0} in the cache could not be uploaded and are being retried": "缓存中有 {0}未能上传，正在重试",
   "{0} in the local cache are not uploaded and not in the upload queue. Open Cache > Show last check for the list.": "本地缓存中有 {0}未上传且不在上传队列中。请打开“缓存 > 显示上次检查结果”查看列表。",
   "{0} in use or changed meanwhile were left alone.": "{0}正在使用或已被更改，未作处理。",
+  "{0} among those removed had been renamed on {1}: the same content is there under another name, as its checksum shows.": "被移除的文件中有{0}已在 {1} 上被重命名：校验和表明相同的内容以另一个名称存在于那里。",
   "If that was on purpose, these copies only take up space; if not, they are the last copy.\n\nRemove them as well?": "如果这是有意为之，这些副本只是在占用空间；否则它们就是最后的副本。\n\n是否一并移除？",
   "{0} deleted or moved to another folder": "{0}已被删除或移到其他文件夹",
   "{0} in a folder that was renamed, moved or deleted": "{0}所在的文件夹已被重命名、移动或删除",

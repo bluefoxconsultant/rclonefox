@@ -24,6 +24,8 @@ First public release.
   renamed or moved there) instead of silently keeping them. The question says how many were
   probably renamed, how many are in a folder that is gone and how many were deleted or moved, and
   that none of them is an upload that failed.
+- Free up local space recognises files renamed on the storage by their checksum: a cached copy
+  whose content is in the same folder under another name is removed as confirmed, without asking.
 - New mounts put their remote-control socket in `$XDG_RUNTIME_DIR/rclonefox/`. Existing mounts
   keep working where they are.
 - The application ID is `io.github.bluefoxconsultant.rclonefox` (desktop file, icon). The command
