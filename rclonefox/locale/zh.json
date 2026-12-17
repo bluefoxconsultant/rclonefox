@@ -636,6 +636,8 @@
   "{0}: cache limit set to {1} GiB; it applies the next time the mount restarts": "{0}：缓存上限已设为 {1} GiB；将在挂载下次重新启动时生效",
   "{0}: files not uploaded": "{0}：有文件未上传",
   "{0}: the remote's version keeps its name, yours was saved next to it with \"conflict\" in the name": "{0}：远程存储上的版本保留原名，您的版本已保存在旁边，名称中带有“conflict”",
-  "{0}: upload held because of a conflict": "{0}：因冲突而搁置上传"
+  "{0}: upload held because of a conflict": "{0}：因冲突而搁置上传",
+  "{0}: {1} in the local cache": "{0}：本地缓存中有 {1}",
+  "Free up local space on:": "释放本地空间的挂载："
  }
 }

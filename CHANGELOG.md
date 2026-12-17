@@ -26,6 +26,7 @@ First public release.
   that none of them is an upload that failed.
 - Free up local space recognises files renamed on the storage by their checksum: a cached copy
   whose content is in the same folder under another name is removed as confirmed, without asking.
+- Free up local space stays available when all mounts are shown, and asks which mount to free.
 - New mounts put their remote-control socket in `$XDG_RUNTIME_DIR/rclonefox/`. Existing mounts
   keep working where they are.
 - The application ID is `io.github.bluefoxconsultant.rclonefox` (desktop file, icon). The command

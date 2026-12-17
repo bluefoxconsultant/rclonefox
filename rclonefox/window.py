@@ -857,7 +857,7 @@ class MainWindow(QMainWindow):
         has_unit = bool(m and m.unit)
         for act in (self.act_edit, self.act_restart, self.act_remove):
             act.setEnabled(has_unit)
-        self.act_free.setEnabled(bool(m and m.source))
+        self.act_free.setEnabled(bool(m.source if m else any(x.source for x in self.mounts.values())))
         self.act_mount_folder.setEnabled(bool(m and m.mountpoint))
         self.act_scan_show.setEnabled(bool(self.scans))
 
@@ -1163,12 +1163,29 @@ class MainWindow(QMainWindow):
         box.close()
         box.deleteLater()
 
-    def _free_space(self):
+    def _mount_to_free(self, title):
+        """The mount shown, or, with all mounts shown, the one the user picks."""
         mount = self.current_mount()
+        if mount:
+            return mount if mount.source else None
+        names = sorted((n for n, m in self.mounts.items() if m.source), key=str.lower)
+        if len(names) < 2:
+            return self.mounts[names[0]] if names else None
+
+        def kept(n):
+            return self.scans[n].clean_bytes if n in self.scans and not self.scans[n].error else 0
+        labels = {(tr("{0}: {1} in the local cache").format(n, human_size(kept(n))) if kept(n) else n): n for n in names}
+        fullest = max(labels, key=lambda label: kept(labels[label]))
+        label, ok = QInputDialog.getItem(self, title, tr("Free up local space on:"), list(labels),
+                                         list(labels).index(fullest), False)
+        return self.mounts.get(labels.get(label)) if ok else None
+
+    def _free_space(self):
+        title = tr("Free up local space")
+        mount = self._mount_to_free(title)
         if not mount:
             return
         name = mount.name
-        title = tr("Free up local space")
         data_dir, meta_dir = self.cache_dirs(name)
         box = self._busy(title, tr("Checking the {0} cache…").format(name))
         box.setCancelButton(None)

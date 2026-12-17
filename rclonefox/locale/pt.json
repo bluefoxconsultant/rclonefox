@@ -634,6 +634,8 @@
   "{0}: cache limit set to {1} GiB; it applies the next time the mount restarts": "{0}: limite de cache definido como {1} GiB; ele vale a partir da próxima reinicialização da montagem",
   "{0}: files not uploaded": "{0}: arquivos não enviados",
   "{0}: the remote's version keeps its name, yours was saved next to it with \"conflict\" in the name": "{0}: a versão do remoto mantém o nome; a sua foi salva ao lado com “conflict” no nome",
-  "{0}: upload held because of a conflict": "{0}: envio retido por causa de um conflito"
+  "{0}: upload held because of a conflict": "{0}: envio retido por causa de um conflito",
+  "{0}: {1} in the local cache": "{0}: {1} no cache local",
+  "Free up local space on:": "Liberar espaço local em:"
  }
 }

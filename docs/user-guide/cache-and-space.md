@@ -71,7 +71,8 @@ full. **Free up local space…** does it now.
 
 **To free space on a mount:**
 
-1. Select the mount in the list on the left.
+1. Select the mount in the list on the left. With **All mounts** selected and several mounts,
+   rclonefox asks which one, proposing first the mount with the most in its cache.
 2. Choose **Cache > Free up local space…** (also on the toolbar and on the empty-queue page).
 3. A small window says "Checking the Work cache…" while rclonefox reads the cache. Then a dialog
    shows how much can be removed. If there is nothing, a message says "Nothing to free: Work has
