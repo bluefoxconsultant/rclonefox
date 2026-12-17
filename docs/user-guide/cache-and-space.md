@@ -193,6 +193,10 @@ Without the confirmation, this question is not asked: these copies are removed l
   is started again. This is the way rclone documents as safe. The cost is that of a restart:
   uploads in progress start over, programs lose the files they have open on the mount, and holds,
   upload order and speed limit are reset (rclonefox puts them back afterwards).
+  The mount's folder is empty from the moment the service stops until rclone has reached the
+  storage again, which can take a minute or two on a slow connection. rclonefox waits for the
+  folder to be back ("Waiting for Work to be mounted again…", up to five minutes) before it
+  reports the result, and says so if the mount has not come back by then.
 - **Without it**, the mount keeps running. Files rclone has open at that moment and files in the
   upload queue are skipped. rclone fetches a removed file again the next time it is opened. If
   rclonefox cannot see which files rclone has open, nothing is removed.

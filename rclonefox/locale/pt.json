@@ -636,6 +636,8 @@
   "{0}: the remote's version keeps its name, yours was saved next to it with \"conflict\" in the name": "{0}: a versão do remoto mantém o nome; a sua foi salva ao lado com “conflict” no nome",
   "{0}: upload held because of a conflict": "{0}: envio retido por causa de um conflito",
   "{0}: {1} in the local cache": "{0}: {1} no cache local",
-  "Free up local space on:": "Liberar espaço local em:"
+  "Free up local space on:": "Liberar espaço local em:",
+  "{0} was started again but its folder is still empty: rclone is waiting for the storage to answer. The files will appear by themselves once it does.": "{0} foi iniciado novamente, mas a pasta ainda está vazia: o rclone aguarda a resposta do armazenamento. Os arquivos aparecerão sozinhos assim que ele responder.",
+  "Waiting for {0} to be mounted again…": "Aguardando {0} ser montado novamente…"
  }
 }

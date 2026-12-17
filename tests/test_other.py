@@ -224,6 +224,15 @@ class FreeSpace(unittest.TestCase):
             confirmed, absent, _failed = self.check([e])
         self.assertEqual((confirmed, absent[0].absent), ([], "renamed"))
 
+    def test_wait_for_the_mount_to_come_back(self):
+        mount = types.SimpleNamespace(mountpoint="/mnt/x")
+        answers = iter([False, False, True])
+        with mock.patch("os.path.ismount", lambda p: next(answers)), mock.patch("time.sleep", lambda s: None):
+            self.assertTrue(cachescan.wait_mounted(mount, 60))
+        with mock.patch("os.path.ismount", lambda p: False), mock.patch("time.sleep", lambda s: None):
+            self.assertFalse(cachescan.wait_mounted(mount, 0))
+        self.assertTrue(cachescan.wait_mounted(types.SimpleNamespace(mountpoint=""), 0))
+
     def test_progress_reaches_the_total(self):
         seen = []
         self.check([entry("docs/a.txt"), entry("photos/p.jpg")], progress=lambda n, total: seen.append((n, total)))

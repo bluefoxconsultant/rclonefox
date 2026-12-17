@@ -1299,7 +1299,7 @@ class MainWindow(QMainWindow):
             if error:
                 warn(self, title, tr("Could not finish on {0}: {1}").format(name, error))
                 return
-            removed, freed = result
+            removed, freed, back = result
             text = (tr("Freed {0} by removing {1} from {2}.").format(human_size(freed), plural(removed, 'cached file'), name)
                     + self._unconfirmed_note(unconfirmed, failed))
             skipped = len(chosen) - removed
@@ -1309,14 +1309,24 @@ class MainWindow(QMainWindow):
             if renamed:
                 text += " " + tr("{0} among those removed had been renamed on {1}: the same content is there "
                                  "under another name, as its checksum shows.").format(plural(renamed, 'file'), name)
-            self.say(text)
+            if restart and not back:
+                text += "\n\n" + tr("{0} was started again but its folder is still empty: rclone is waiting for the "
+                                    "storage to answer. The files will appear by themselves once it does.").format(name)
+            self.say(text.replace("\n\n", " "))
             self.start_scan([name])
             if self.isVisible():
-                QMessageBox.information(self, title, text)
+                (QMessageBox.information if back or not restart else QMessageBox.warning)(self, title, text)
             else:
-                self.notify(tr("Local space freed"), text, bad=False)
+                self.notify(tr("Local space freed"), text.replace("\n\n", " "), bad=bool(restart and not back))
 
-        self.run(lambda: cachescan.free_space(mount, data_dir, meta_dir, chosen, restart), finished)
+        def work():
+            removed, freed = cachescan.free_space(mount, data_dir, meta_dir, chosen, restart)
+            if not restart:
+                return removed, freed, True
+            self.job_progress.emit(tr("Waiting for {0} to be mounted again…").format(name), 0, 0)
+            return removed, freed, cachescan.wait_mounted(mount)
+
+        self.run(work, finished)
 
     # ------------------------------------------------------- mount actions
     def _mount_task(self, text, fn, done_text):

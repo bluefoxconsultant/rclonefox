@@ -314,6 +314,22 @@ def _delete(data_dir, meta_dir, entries, skip=()):
     return removed, freed
 
 
+MOUNT_WAIT = 300        # seconds to wait for a restarted mount; a slow storage can take minutes to answer
+
+
+def wait_mounted(mount, seconds=MOUNT_WAIT):
+    """Wait until the mount's folder is a mount again. The service counts as started before that."""
+    folder = getattr(mount, "mountpoint", "") or ""
+    if not folder:
+        return True
+    deadline = time.monotonic() + seconds
+    while not os.path.ismount(folder):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(1)
+    return True
+
+
 def free_space(mount, data_dir, meta_dir, entries, restart):
     """Delete cached copies of uploaded files. Returns (files_removed, bytes_freed).
 
