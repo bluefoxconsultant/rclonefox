@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
 )
 
 from .i18n import tr
+from .util import plural
 from . import APP_ID, i18n, nextcloud as nc
 from .nextcloud import CREATE, DELETE, GROUP, LINK, READ, SHARE, UPDATE, USER
 
@@ -81,9 +82,12 @@ class _Busy:
 class ShareEditor(QDialog):
     """Rights, password and expiry of one share, new or existing."""
 
-    def __init__(self, parent, kind, folder, who, share=None):
+    def __init__(self, parent, kind, folder, who, share=None, rules=None):
         super().__init__(parent)
         self.kind, self.share = kind, share
+        # what the administrator requires of public links (nc.share_rules); other shares follow other settings
+        rules = rules if kind == LINK and rules else {"password": False, "expire_days": 0, "expire_max": 0}
+        self.rules = rules
         self.setWindowTitle(tr("Share options"))
         form = QFormLayout()
         name = QLabel(who)
@@ -107,7 +111,11 @@ class ShareEditor(QDialog):
             self.password.setEchoMode(QLineEdit.EchoMode.Password)
             if share and share["protected"]:
                 self.protect.setChecked(True)
-                self.password.setPlaceholderText(tr("Leave empty to keep the current password"))
+                self.password.setPlaceholderText(tr("Unchanged if left empty"))
+            if rules["password"]:           # required by the server: it cannot be taken off
+                self.protect.setChecked(True)
+                self.protect.setEnabled(False)
+                self.protect.setToolTip(tr("This Nextcloud server requires a password on public links."))
             self.password.setEnabled(self.protect.isChecked())
             self.protect.toggled.connect(self.password.setEnabled)
             form.addRow(self.protect, self.password)
@@ -115,14 +123,24 @@ class ShareEditor(QDialog):
         self.expire = QCheckBox(tr("Stops working on"))
         self.date = QDateEdit()
         self.date.setCalendarPopup(True)
+        self.date.setDisplayFormat("yyyy-MM-dd")         # as in the list, whatever the desktop's language
         self.date.setMinimumDate(QDate.currentDate().addDays(1))
-        self.date.setDate(QDate.currentDate().addDays(7))
+        self.date.setDate(QDate.currentDate().addDays(rules["expire_days"] or 7))
+        if share is None and rules["expire_days"]:          # the server would set it anyway: show it
+            self.expire.setChecked(True)
         if share and share["expires"]:
             when = QDate.fromString(share["expires"], "yyyy-MM-dd")
             if when.isValid():
                 self.expire.setChecked(True)
                 self.date.setMinimumDate(min(when, QDate.currentDate().addDays(1)))
                 self.date.setDate(when)
+        if rules["expire_max"]:        # a maximum the server holds to
+            latest = QDate.currentDate().addDays(rules["expire_max"])
+            self.date.setMaximumDate(max(latest, self.date.date()))
+            self.expire.setChecked(True)
+            self.expire.setEnabled(False)
+            self.expire.setToolTip(tr("This Nextcloud server requires public links to stop working within {0}.").format(
+                plural(rules["expire_max"], "day")))
         self.date.setEnabled(self.expire.isChecked())
         self.expire.toggled.connect(self.date.setEnabled)
         form.addRow(self.expire, self.date)
@@ -143,7 +161,8 @@ class ShareEditor(QDialog):
     def _check(self):
         if self.protect is not None and self.protect.isChecked() and not self.password.text() \
                 and not (self.share and self.share["protected"]):
-            _warn(self, tr("Type the password, or untick \"Protect with a password\"."))
+            _warn(self, tr("Type the password: this Nextcloud server requires one.") if self.rules["password"]
+                  else tr("Type the password, or untick \"Protect with a password\"."))
             return
         self.accept()
 
@@ -257,6 +276,11 @@ class ShareDialog(QDialog):
         layout.addWidget(close)
         self.resize(680, 340)
         self.shares = []
+        server, login, password, _path = account
+        try:
+            self.rules = nc.share_rules(server, login, password)
+        except (OSError, ValueError):
+            self.rules = None
         self._load()
 
     # ------------------------------------------------------------ helpers
@@ -272,7 +296,8 @@ class ShareDialog(QDialog):
 
     def _load(self, select=None):
         found = self._call(nc.shares, self.account[3])
-        self.shares = found if isinstance(found, list) else []
+        # links first, then people and groups by name
+        self.shares = sorted(found, key=lambda s: (s["type"] != LINK, s["with"].lower())) if isinstance(found, list) else []
         failed = found is None
         self.tree.clear()
         for share in self.shares:
@@ -305,12 +330,12 @@ class ShareDialog(QDialog):
             if not picker.exec() or not picker.chosen:
                 return
             kind, target, who = picker.chosen
-        editor = ShareEditor(self, kind, self.folder, who)
+        editor = ShareEditor(self, kind, self.folder, who, rules=self.rules)
         if not editor.exec():
             return
         chosen = editor.values()
         made = self._call(nc.add_share, self.account[3], kind, chosen["permissions"], share_with=target,
-                          link_password=chosen["password"] or "", expires=chosen["expires"])
+                          link_password=chosen["password"] or "", expires=chosen["expires"])   # "": none, said
         if made:
             self._load(select=made["id"])
             if kind == LINK and made.get("url"):
@@ -320,7 +345,7 @@ class ShareDialog(QDialog):
         share = self._current()
         if share is None or share["type"] not in EDITABLE:
             return
-        editor = ShareEditor(self, share["type"], share["folder"], who_text(share), share)
+        editor = ShareEditor(self, share["type"], share["folder"], who_text(share), share, self.rules)
         if not editor.exec():
             return
         chosen, changes = editor.values(), {}

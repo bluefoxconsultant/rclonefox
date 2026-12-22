@@ -240,31 +240,51 @@ def share(per_mount, quiet=False, yes=False):
         if service.key == "nextcloud":
             server, login, password, path = online.nextcloud_account(mount, rel)
             # a refusal must not read as "no link yet": that would make a second one
-            links = [s["url"] for s in nextcloud.shares(server, login, password, path) if s["type"] == nextcloud.LINK and s["url"]]
-            url, created = (links[0] if links else None), False
-            if not url:
+            # only a view-only link without a password is reused: an edit or file-drop link is not what was asked
+            links = [s for s in nextcloud.shares(server, login, password, path) if s["type"] == nextcloud.LINK and s["url"]
+                     and s["permissions"] & ~nextcloud.SHARE == nextcloud.READ and not s["protected"]]
+            link, created = (links[0] if links else None), False
+            if link is None:
+                rules = nextcloud.share_rules(server, login, password)
+                if rules["password"]:
+                    notify(tr("This Nextcloud server requires a password on public links. Use Share options… to create one."), quiet)
+                    return 1
+                life = (tr("The link has no password and stops working after {0}.").format(plural(rules["expire_days"], "day"))
+                        if rules["expire_days"] else tr("The link has no password and does not expire."))
                 if not yes and not confirm(
                         tr("Create public link"),
-                        tr("Make \"{0}\" public?\n\nAnyone who gets the link will be able to open {1} without signing in. The link has no password and does not expire. You can remove it later in Nextcloud.").format(name, what),
+                        tr("Make \"{0}\" public?\n\nAnyone who gets the link will be able to open {1} without signing in. {2} You can remove it later in Nextcloud.").format(name, what, life),
                         tr("Create public link")):
                     notify(tr("No link was created."), quiet)
                     return 1
-                url, created = nextcloud.create_share(server, login, password, path), True
+                link, created = nextcloud.add_share(server, login, password, path, nextcloud.LINK, nextcloud.READ), True
+            url, expires = link["url"], link["expires"]
         else:
             if service.link_expires:
                 question = tr("Make \"{0}\" public?\n\nAnyone who gets the link will be able to open {1} without signing in, until the link stops working in 7 days.").format(name, what)
+            elif service.link_scope == "organization":
+                question = tr("Share \"{0}\" by link?\n\nAnyone in your organization who gets the link will be able to open {1}. If it already has such a link, that one is given back. You can remove it later in {2}.").format(name, what, service.name)
             else:
                 question = tr("Make \"{0}\" public?\n\nAnyone who gets the link will be able to open {1} without signing in. If it already has a public link, that one is given back. You can remove it later in {2}.").format(name, what, service.name)
+            if service.link_edit:
+                question += " " + tr("With this link they can also change it, not only open it.")
+            if service.link_password:
+                question += " " + tr("The link asks for the password set for this account in rclone's settings.")
             if not yes and not confirm(tr("Create public link"), question, tr("Create public link")):
                 notify(tr("No link was created."), quiet)
                 return 1
-            url, created = online.public_link(mount, rel, service), True
+            url, created, expires = online.public_link(mount, rel, service), None, ""   # new or given back: rclone does not say
     except (nextcloud.SignInError, online.OnlineError, RuntimeError, KeyError, OSError, subprocess.SubprocessError) as e:
         notify(tr("Could not create a share link: {0}").format(e), quiet)
         return 1
     copied = to_clipboard(url)
-    notify((tr("New public link") if created else tr("Existing public link"))
-           + (tr(" copied to the clipboard: ") if copied else ": ") + url, quiet)
+    if created is None:
+        text = (tr("Public link copied to the clipboard: {0}") if copied else tr("Public link: {0}")).format(url)
+    elif created:
+        text = (tr("New public link copied to the clipboard: {0}") if copied else tr("New public link: {0}")).format(url)
+    else:
+        text = (tr("Existing public link copied to the clipboard: {0}") if copied else tr("Existing public link: {0}")).format(url)
+    notify(text + ("\n" + tr("It stops working on {0}.").format(expires) if expires else ""), quiet)
     return 0
 
 
@@ -284,8 +304,8 @@ def web_link(per_mount, action, quiet=False):
         notify(tr("No web browser could be started. The address is: ") + url, quiet)
         return 1
     copied = to_clipboard(url)
-    notify(tr("Internal link") + (tr(" copied to the clipboard: ") if copied else ": ") + url
-           + tr(" It opens only for people who already have access."), quiet)
+    notify((tr("Internal link copied to the clipboard: {0}") if copied else tr("Internal link: {0}")).format(url)
+           + "\n" + tr("It opens only for people who already have access."), quiet)
     return 0
 
 

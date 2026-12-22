@@ -82,6 +82,10 @@
   "uploaded file": [
    "个已上传文件",
    "个已上传文件"
+  ],
+  "day": [
+   "天",
+   "天"
   ]
  },
  "texts": {
@@ -96,7 +100,6 @@
   " Open the Problems tab to choose what to keep.": " 请打开“问题”选项卡选择要保留的内容。",
   " and mounted": " 并已挂载",
   " and mounted at ~/{0}/{1}": " 并已挂载到 ~/{0}/{1}",
-  " copied to the clipboard: ": " 已复制到剪贴板: ",
   " earlier": " 发生于更早之前",
   " for {0}": " {0}",
   " in the last minutes": " 发生于最近几分钟",
@@ -240,7 +243,6 @@
   "Errors": "错误",
   "Every remote in your rclone configuration already has a mount. Add a remote with \"rclone config\" first.": "rclone 配置中的每个远程存储都已有挂载。请先用“rclone config”添加远程存储。",
   "Everything is uploaded": "已全部上传",
-  "Existing public link": "现有公开链接",
   "Extension installed. Restart Files (nautilus -q) to load it.": "扩展已安装。请重新启动“文件”（nautilus -q）以加载它。",
   "Failed": "失败",
   "File": "文件",
@@ -314,7 +316,6 @@
   "Local cache": "本地缓存",
   "Local cache limit:": "本地缓存上限：",
   "Local space freed": "已释放本地空间",
-  "Make \"{0}\" public?\n\nAnyone who gets the link will be able to open {1} without signing in. The link has no password and does not expire. You can remove it later in Nextcloud.": "要将“{0}”设为公开吗？\n\n任何获得链接的人都无需登录即可打开{1}。该链接没有密码，也不会过期。您以后可以在 Nextcloud 中将其移除。",
   "Mount": "挂载",
   "Mount an existing remote": "挂载现有的远程存储",
   "Mount it in ~/{0} now": "立即挂载到 ~/{0}",
@@ -335,7 +336,6 @@
   "Never": "从不",
   "New mount": "新建挂载",
   "New mount…": "新建挂载…",
-  "New public link": "新的公开链接",
   "Next": "下一步",
   "Nextcloud account {0} saved{1}": "Nextcloud 账户 {0} 已保存{1}",
   "No SSH server answered at {0}, port {1}.": "{0} 的端口 {1} 上没有 SSH 服务器响应。",
@@ -492,7 +492,6 @@
   "The queue shows again as soon as the mount answers. Mount > Restart mount starts it afresh.": "挂载恢复响应后，队列会立即重新显示。“挂载 > 重新启动挂载”可将其重新启动。",
   "The remote path must look like Remote: or Remote:/folder.": "远程路径必须形如 Remote: 或 Remote:/folder。",
   "The server pointed the sign-in at a different address, so it was not continued.": "服务器将登录指向了另一个地址，因此未继续。",
-  "The server refused to create a link (status {0}).": "服务器拒绝创建链接（状态 {0}）。",
   "The server sent the request on to {0}, so it was not continued. If that is the right server, use its address instead.": "服务器将请求转到了 {0}，因此未继续。如果那才是正确的服务器，请改用它的地址。",
   "The server stopped the sign-in (status {0}).": "服务器中止了登录（状态 {0}）。",
   "The sign-in was not finished within 20 minutes. Start it again.": "登录未在 20 分钟内完成。请重新开始。",
@@ -638,7 +637,6 @@
   "Free up local space on:": "释放本地空间的挂载：",
   "{0} was started again but its folder is still empty: rclone is waiting for the storage to answer. The files will appear by themselves once it does.": "{0} 已重新启动，但其文件夹仍为空：rclone 正在等待存储响应。存储响应后文件会自行出现。",
   "Waiting for {0} to be mounted again…": "正在等待 {0} 重新挂载…",
-  " It opens only for people who already have access.": " 只有已经有权访问的人才能打开。",
   "Anyone who gets the link will be able to open it without signing in.": "任何拿到链接的人都无需登录即可打开。",
   "Anyone with the link": "任何拥有链接的人",
   "Can edit": "可编辑",
@@ -655,8 +653,6 @@
   "File drop (upload only)": "文件投递（仅上传）",
   "Google Drive did not give the id of this item.": "Google Drive 没有给出此项目的 ID。",
   "Group: {0}": "群组：{0}",
-  "Internal link": "内部链接",
-  "Leave empty to keep the current password": "留空以保留当前密码",
   "Link copied to the clipboard: ": "链接已复制到剪贴板: ",
   "Make \"{0}\" public?\n\nAnyone who gets the link will be able to open {1} without signing in, until the link stops working in 7 days.": "将“{0}”设为公开？\n\n任何拿到链接的人都无需登录即可打开{1}，直到链接在 7 天后失效。",
   "Make \"{0}\" public?\n\nAnyone who gets the link will be able to open {1} without signing in. If it already has a public link, that one is given back. You can remove it later in {2}.": "将“{0}”设为公开？\n\n任何拿到链接的人都无需登录即可打开{1}。如果它已有公开链接，将返回该链接。之后可以在 {2} 中删除。",
@@ -715,6 +711,28 @@
   "{0} is not a Nextcloud account.": "{0} 不是 Nextcloud 账户。",
   "As set in Nextcloud": "保持 Nextcloud 中的设置",
   "OneDrive sent the request on to another address, so it was not continued.": "OneDrive 将请求转到了另一个地址，因此没有继续。",
-  "{0} can make public links to files only, not to folders.": "{0} 只能为文件创建公开链接，不能为文件夹创建。"
+  "{0} can make public links to files only, not to folders.": "{0} 只能为文件创建公开链接，不能为文件夹创建。",
+  "Existing public link copied to the clipboard: {0}": "已有公开链接已复制到剪贴板: {0}",
+  "Existing public link: {0}": "已有公开链接: {0}",
+  "Internal link copied to the clipboard: {0}": "内部链接已复制到剪贴板: {0}",
+  "Internal link: {0}": "内部链接: {0}",
+  "It opens only for people who already have access.": "只有已经有权访问的人才能打开。",
+  "It stops working on {0}.": "它将于 {0} 失效。",
+  "Make \"{0}\" public?\n\nAnyone who gets the link will be able to open {1} without signing in. {2} You can remove it later in Nextcloud.": "将“{0}”设为公开？\n\n任何拿到链接的人都无需登录即可打开{1}。{2} 之后可以在 Nextcloud 中删除。",
+  "New public link copied to the clipboard: {0}": "新公开链接已复制到剪贴板: {0}",
+  "New public link: {0}": "新公开链接: {0}",
+  "The link has no password and does not expire.": "该链接没有密码，也不会过期。",
+  "This Nextcloud server requires a password on public links.": "此 Nextcloud 服务器要求公开链接设置密码。",
+  "This Nextcloud server requires a password on public links. Use Share options… to create one.": "此 Nextcloud 服务器要求公开链接设置密码。请使用“共享选项…”创建。",
+  "Type the password: this Nextcloud server requires one.": "请输入密码：此 Nextcloud 服务器要求设置密码。",
+  "Unchanged if left empty": "留空则不变",
+  "Nextcloud is limiting how many shares can be made in a short time. Try again in a few minutes.": "Nextcloud 限制了短时间内可创建的共享数量。请几分钟后再试。",
+  "Public link copied to the clipboard: {0}": "公开链接已复制到剪贴板: {0}",
+  "Public link: {0}": "公开链接: {0}",
+  "Share \"{0}\" by link?\n\nAnyone in your organization who gets the link will be able to open {1}. If it already has such a link, that one is given back. You can remove it later in {2}.": "通过链接共享“{0}”？\n\n你所在组织中任何拿到链接的人都可以打开{1}。如果它已有这样的链接，将返回该链接。之后可以在 {2} 中删除。",
+  "The link asks for the password set for this account in rclone's settings.": "该链接会要求输入 rclone 设置中为此账户配置的密码。",
+  "The link has no password and stops working after {0}.": "该链接没有密码，将在 {0}后失效。",
+  "This Nextcloud server requires public links to stop working within {0}.": "此 Nextcloud 服务器要求公开链接在 {0}内失效。",
+  "With this link they can also change it, not only open it.": "通过此链接，对方还可以修改它，而不仅是打开。"
  }
 }

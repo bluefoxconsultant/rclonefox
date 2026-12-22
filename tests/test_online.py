@@ -276,3 +276,145 @@ class Nautilus(unittest.TestCase):
         state = self.state([{"root": "/m/nc", "nextcloud": True}, {"root": "/m/other"}], {"share": "Créer un lien public…"})
         self.assertEqual(state.mounts[0]["actions"], [("share", "Créer un lien public…")])
         self.assertEqual(state.mounts[1]["actions"], [])
+
+
+class _ShareServer(unittest.TestCase):
+    """The Nextcloud server stood in for."""
+
+    def answers(self, *replies):
+        asked = []
+
+        def call(url, form=None, headers=None, timeout=20, method=None):
+            asked.append((method or ("POST" if form is not None else "GET"), url, form))
+            return replies[len(asked) - 1]
+        return mock.patch.object(nextcloud, "_call", call), asked
+
+    def nextcloud_share(self, *replies, yes=True):
+        patch, asked = self.answers(*replies)
+        with patch, mock.patch.object(online.mountlib, "remote_config", return_value=NEXTCLOUD), \
+                mock.patch.object(online.mountlib, "reveal", return_value="pw"), \
+                mock.patch.object(ctl, "to_clipboard", return_value=False), \
+                mock.patch.object(ctl, "notify") as said, \
+                mock.patch.object(ctl, "confirm", return_value=True) as confirm:
+            status = ctl.share({"Work": (mount("Remote:"), ["Plan.pdf"])}, quiet=True, yes=yes)
+        return status, asked, said.call_args.args[0], confirm
+
+    NONE = (200, {"ocs": {"meta": {"status": "ok"}, "data": []}})
+    MADE = (200, {"ocs": {"meta": {"status": "ok"}, "data": {"id": "9", "share_type": 3, "permissions": 17,
+                                                             "url": "https://c/s/abc", "expiration": "2027-01-05 00:00:00"}}})
+
+
+class NextcloudShareCalls(_ShareServer):
+    """The share requests, with the server stood in for: a refusal never reads as "nothing there"."""
+
+    def test_refused_listing_raises(self):
+        refused = (401, {"ocs": {"meta": {"status": "failure", "message": "Unauthorised"}, "data": []}})
+        patch, _ = self.answers(refused)
+        with patch, self.assertRaises(nextcloud.SignInError):
+            nextcloud.shares("https://c", "a", "p", "f")
+
+    def test_rate_limit_is_explained(self):
+        patch, _ = self.answers((429, {"ocs": {"meta": {"status": "failure", "message": ""}, "data": []}}))
+        with patch, self.assertRaises(nextcloud.SignInError) as e:
+            nextcloud.add_share("https://c", "a", "p", "f", nextcloud.LINK, nextcloud.READ)
+        self.assertIn("Try again in a few minutes", str(e.exception))
+
+    def test_rules_from_the_capabilities(self):
+        caps = {"ocs": {"data": {"capabilities": {"files_sharing": {"public": {
+            "password": {"enforced": True}, "expire_date": {"enabled": True, "days": 14, "default_days": 7, "enforced": True}}}}}}}
+        patch, _ = self.answers((200, caps))
+        with patch:
+            self.assertEqual(nextcloud.share_rules("https://c", "a", "p"), {"password": True, "expire_days": 7, "expire_max": 14})
+        patch, _ = self.answers((500, None))
+        with patch:
+            self.assertEqual(nextcloud.share_rules("https://c", "a", "p"), {"password": False, "expire_days": 0, "expire_max": 0})
+
+    def test_listing_refused_makes_no_second_link(self):
+        status, asked, said, _ = self.nextcloud_share((401, {"ocs": {"meta": {"message": "Unauthorised"}, "data": []}}))
+        self.assertEqual(status, 1)
+        self.assertEqual([m for m, _u, _f in asked], ["GET"])
+        self.assertIn("Unauthorised", said)
+
+    def test_required_password_makes_no_link_and_says_where_to_go(self):
+        caps = (200, {"ocs": {"data": {"capabilities": {"files_sharing": {"public": {"password": {"enforced": True}}}}}}})
+        status, asked, said, _ = self.nextcloud_share(self.NONE, caps)
+        self.assertEqual(status, 1)
+        self.assertNotIn("POST", [m for m, _u, _f in asked])
+        self.assertIn("Share options", said)
+
+    def test_expiring_links_are_announced_and_dated(self):
+        caps = (200, {"ocs": {"data": {"capabilities": {"files_sharing": {"public": {
+            "expire_date": {"enabled": True, "days": 14, "enforced": True}}}}}}})
+        status, asked, said, confirm = self.nextcloud_share(self.NONE, caps, self.MADE, yes=False)
+        self.assertEqual(status, 0)
+        self.assertIn("stops working after 14 days", confirm.call_args.args[1])
+        self.assertNotIn("does not expire", confirm.call_args.args[1])
+        self.assertEqual(asked[-1][2], {"path": "/Plan.pdf", "shareType": nextcloud.LINK, "permissions": nextcloud.READ})
+        self.assertEqual(said, "New public link: https://c/s/abc\nIt stops working on 2027-01-05.")
+
+    def test_existing_link_is_reused_without_a_question(self):
+        existing = (200, {"ocs": {"data": [{"id": "3", "share_type": 3, "url": "https://c/s/old", "permissions": 17}]}})
+        status, asked, said, confirm = self.nextcloud_share(existing, yes=False)
+        self.assertEqual((status, len(asked)), (0, 1))
+        confirm.assert_not_called()
+        self.assertEqual(said, "Existing public link: https://c/s/old")
+
+
+class ReviewFixes(_ShareServer):
+    def test_an_edit_link_is_not_handed_out_as_a_view_link(self):
+        edit_only = (200, {"ocs": {"data": [{"id": "3", "share_type": 3, "url": "https://c/s/edit", "permissions": 31},
+                                            {"id": "4", "share_type": 3, "url": "https://c/s/pw", "permissions": 17,
+                                             "password": "redacted"}]}})
+        caps = (200, {"ocs": {"data": {"capabilities": {"files_sharing": {"public": {}}}}}})
+        status, asked, said, confirm = self.nextcloud_share(edit_only, caps, self.MADE, yes=False)
+        self.assertEqual(status, 0)
+        confirm.assert_called_once()
+        self.assertTrue(said.startswith("New public link: https://c/s/abc"))
+
+    def test_menu_leaves_the_server_default_date(self):
+        caps = (200, {"ocs": {"data": {"capabilities": {"files_sharing": {"public": {}}}}}})
+        _status, asked, _said, _ = self.nextcloud_share(self.NONE, caps, self.MADE)
+        self.assertNotIn("expireDate", asked[-1][2])
+
+    def test_no_expiry_is_said_to_the_server(self):
+        patch, asked = self.answers(self.MADE)
+        with patch:
+            nextcloud.add_share("https://c", "a", "p", "f", nextcloud.LINK, nextcloud.READ, expires="")
+        self.assertEqual(asked[0][2]["expireDate"], "")
+
+    def test_an_answer_without_a_share_is_a_refusal(self):
+        for reply in ((403, {"ocs": {"meta": {"message": "Nope"}, "data": {"id": "1", "url": "x"}}}),
+                      (200, {"ocs": {"data": {"id": "", "url": ""}}})):
+            patch, _ = self.answers(reply)
+            with patch, self.assertRaises(nextcloud.SignInError, msg=reply):
+                nextcloud.add_share("https://c", "a", "p", "f", nextcloud.LINK, nextcloud.READ)
+
+    def rclone_link(self, settings):
+        asked = []
+        with mock.patch.object(online.mountlib, "remote_config", return_value=settings), \
+                mock.patch.object(ctl, "confirm", lambda t, text, y: asked.append(text) or True), \
+                mock.patch.object(rc, "call", return_value={"url": "https://x/s/1"}), \
+                mock.patch.object(ctl, "to_clipboard", return_value=True), \
+                mock.patch.object(ctl, "notify") as said:
+            ctl.share({"Work": (mount("R:"), ["f.txt"])}, quiet=True)
+        return asked[0], said.call_args.args[0]
+
+    def test_rclone_link_is_not_called_new(self):
+        _question, said = self.rclone_link({"type": "dropbox"})
+        self.assertEqual(said, "Public link copied to the clipboard: https://x/s/1")
+
+    def test_onedrive_question_follows_rclone_settings(self):
+        question, _ = self.rclone_link({"type": "onedrive"})
+        self.assertIn("without signing in", question)
+        question, _ = self.rclone_link({"type": "onedrive", "link_scope": "organization", "link_type": "edit",
+                                        "link_password": "x"})
+        self.assertNotIn("without signing in", question)
+        self.assertIn("in your organization", question)
+        self.assertIn("also change it", question)
+        self.assertIn("asks for the password", question)
+
+    def test_one_day_is_singular(self):
+        caps = (200, {"ocs": {"data": {"capabilities": {"files_sharing": {"public": {
+            "expire_date": {"enabled": True, "days": 1, "enforced": True}}}}}}})
+        _status, _asked, _said, confirm = self.nextcloud_share(self.NONE, caps, self.MADE, yes=False)
+        self.assertIn("after 1 day.", confirm.call_args.args[1])

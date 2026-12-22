@@ -304,18 +304,27 @@ plugins fall back to rclone's cache records.
 
 The Flatpak build has no file-manager integration.
 
-## A public link cannot be created
+## A link or the share options do not work
+
+These entries act on the storage service itself, so the service gives most of the answers. See
+[Actions of the storage service](user-guide/file-managers.md#actions-of-the-storage-service) for
+which service offers what.
 
 | Message | Cause | Fix |
 |---|---|---|
-| "… is not a Nextcloud account, so it cannot make share links." | Public links use Nextcloud's sharing interface. The mount's remote must be a WebDAV remote with vendor Nextcloud (or ownCloud) whose address contains `/remote.php/dav/files/`. Other services are not supported. | Use the service's own website to share. For a Nextcloud server set up by hand as a generic WebDAV remote, set its vendor to `nextcloud` and its address to the `…/remote.php/dav/files/<user>` form. |
-| "Choose one file or folder to share." | Several items were selected. | Share one item at a time. |
+| "… cannot make public links." / "… has no web page for its files." / "… is not a Nextcloud account." | The mount's service does not offer that action. The service is recognised from the rclone remote: a WebDAV remote with vendor Nextcloud (or ownCloud) whose address contains `/remote.php/dav/files/`, or a remote of type `drive`, `onedrive`, `dropbox`, `box`, `pcloud` or `s3`. | Use the service's own website. For a Nextcloud server set up by hand as a generic WebDAV remote, set its vendor to `nextcloud` and its address to the `…/remote.php/dav/files/<user>` form. |
+| "Choose one file or folder." | Several items were selected. | One item at a time. |
+| "… does not have this item yet. Wait until it has finished uploading." | The file is still in the upload queue, so the service does not know it. | Wait for the upload (or move it to the front of the queue). |
+| "S3 can make public links to files only, not to folders." | S3 signs an address per file. | Make a link for each file. |
+| "This Nextcloud server requires a password on public links. Use Share options… to create one." | The administrator requires a password on links. | Use **Share options… > New public link…**, where the password is asked. |
+| "Nextcloud is limiting how many shares can be made in a short time. Try again in a few minutes." | Nextcloud refuses new shares from one account above a limit over a few minutes. | Wait a few minutes. |
+| "The OneDrive sign-in has run out. Open a file on the mount, then try again." | The access token rclone keeps had expired; rclone renews it when it next talks to OneDrive. | Open any file on the mount, then try again. |
 | "No link was created." | The question was answered with no, or there was neither a terminal nor a graphical session to ask in. | Answer yes, or use `rclonefox --yes share PATH` in scripts. |
-| "Could not create a share link: …" | The server refused, or the stored password could not be read. The text after the colon is the server's message when it sent one. Possible reasons include link sharing being turned off on the server, or a file that has not finished uploading and so does not exist on the server yet. | Wait for the upload, or check the sharing settings on the server. If the message mentions `openssl`, install it: it is needed to read the stored password. |
+| "Could not create a share link: …" / "Could not find it on the service: …" | The service refused, or the stored password could not be read. The text after the colon is the service's message when it sent one, for example link sharing turned off by the administrator, or a OneDrive work account where public links are not permitted. | Check the sharing settings on the service. If the message mentions `openssl`, install it: it is needed to read the stored Nextcloud password. |
 | The link is shown but not on the clipboard. | The rclonefox window is not running; a command cannot hold the clipboard by itself. | Start rclonefox, or copy the link from the notification or the terminal. |
 
-The menu entry "Create public link…" is offered in Dolphin and Nautilus only for mounts
-rclonefox has recognised as Nextcloud accounts.
+In Dolphin and GNOME Files the entries are offered only on mounts whose service has them, and only
+for one selected item. Thunar offers them everywhere; on another mount they only say so.
 
 ## The Nextcloud sign-in window never finishes
 

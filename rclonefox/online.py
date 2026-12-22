@@ -30,6 +30,9 @@ class Service:
     actions: tuple
     link_expires: str = ""      # rclone's links on this service stop working after this long ("" = until removed)
     folder_links: bool = True   # can it make a public link to a folder?
+    link_scope: str = "anonymous"   # who can open rclone's links (OneDrive's link_scope setting)
+    link_edit: bool = False         # rclone's links let people change the item (OneDrive's link_type = edit)
+    link_password: bool = False     # rclone's links ask for a password set in its settings
 
 
 _LINKS_ONLY = {"dropbox": "Dropbox", "box": "Box", "pcloud": "pCloud"}
@@ -44,8 +47,9 @@ def service_of(settings):
                        (OPEN, COPY, SHARE, OPTIONS))
     if kind == "drive":
         return Service("drive", "Google Drive", (OPEN, COPY, SHARE))
-    if kind == "onedrive":
-        return Service("onedrive", "OneDrive", (OPEN, COPY, SHARE))
+    if kind == "onedrive":       # rclone makes its links as the remote's settings say
+        return Service("onedrive", "OneDrive", (OPEN, COPY, SHARE), link_scope=settings.get("link_scope") or "anonymous",
+                       link_edit=settings.get("link_type") == "edit", link_password=bool(settings.get("link_password")))
     if kind in _LINKS_ONLY:
         return Service(kind, _LINKS_ONLY[kind], (SHARE,))
     if kind == "s3":

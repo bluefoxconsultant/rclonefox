@@ -15,8 +15,16 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
   - **Share options…** for Nextcloud: list, create, change and remove public links (rights,
     password, expiry date, file drop) and shares with people and groups of the server.
 - Commands `open-online`, `copy-link` and `share-options`.
+- Nextcloud's rules for links are read from the server before anything is asked: a required
+  password sends the menu entry to Share options… and cannot be unticked there; a default or
+  maximum link life is said in the question, given as a date in the notification, and set (or
+  capped) in Share options….
+- Nextcloud's limit on new shares is explained ("Try again in a few minutes") instead of "status 429".
 
 ### Changed
+- Messages with a link are whole sentences in every language ("Internal link copied to the
+  clipboard: …"), and the public link of Dropbox, Box, pCloud, OneDrive and Google Drive is no
+  longer called "new" when the service may have given back an existing one.
 - `overlay.json` lists, for each mount, its service and the actions offered with their menu text;
   the Dolphin plugin and the GNOME Files extension build those entries from it. State written by an
   earlier version still gives the Nextcloud public link.

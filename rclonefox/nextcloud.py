@@ -196,20 +196,29 @@ def _share_headers(login, password):
     return {"Authorization": "Basic " + token, "OCS-APIRequest": "true"}
 
 
-def create_share(server, login, password, path):
-    """Make a file or folder public (read only) and return the link's address."""
-    path = "/" + path.strip("/")
-    status, data = _call(server + _SHARES + "?format=json", form={"path": path, "shareType": 3, "permissions": 1},
-                         headers=_share_headers(login, password))
+def share_rules(server, login, password):
+    """What the administrator requires of public links, from the server's capabilities:
+    {"password": required, "expire_days": default life in days (0: none), "expire_max": longest life allowed (0: any)}.
+    When the server does not say, nothing is assumed: it still refuses what it does not allow."""
+    rules = {"password": False, "expire_days": 0, "expire_max": 0}
     try:
-        return str(data["ocs"]["data"]["url"])
-    except (TypeError, KeyError):
-        message = ""
+        status, data = _call(server + "/ocs/v2.php/cloud/capabilities?format=json", headers=_share_headers(login, password))
+        public = data["ocs"]["data"]["capabilities"]["files_sharing"]["public"]
+    except (SignInError, TypeError, KeyError, AttributeError):
+        return rules
+    secret = public.get("password") if isinstance(public, dict) else None
+    life = public.get("expire_date") if isinstance(public, dict) else None
+    rules["password"] = isinstance(secret, dict) and bool(secret.get("enforced"))
+    if isinstance(life, dict) and life.get("enabled"):
         try:
-            message = data["ocs"]["meta"]["message"]
-        except (TypeError, KeyError):
-            pass
-        raise SignInError(message or tr("The server refused to create a link (status {0}).").format(status)) from None
+            longest = max(int(life.get("days") or 0), 0)
+            rules["expire_days"] = max(int(life.get("default_days") or longest), 0)
+        except (TypeError, ValueError):
+            longest = 0
+        if life.get("enforced") and longest:
+            rules["expire_max"] = longest
+            rules["expire_days"] = min(rules["expire_days"] or longest, longest)
+    return rules
 
 
 # ------------------------------------------------- one item: its id, its shares
@@ -262,6 +271,8 @@ LINK, USER, GROUP = 3, 0, 1
 
 
 def _ocs_error(data, status, fallback):
+    if status == 429:       # Nextcloud limits how many shares one user makes in a few minutes
+        return SignInError(tr("Nextcloud is limiting how many shares can be made in a short time. Try again in a few minutes."))
     try:
         message = data["ocs"]["meta"]["message"]
     except (TypeError, KeyError):
@@ -296,20 +307,25 @@ def shares(server, login, password, path):
         raise _ocs_error(data, status, tr("The server did not list the shares (status {0}).")) from None
 
 
-def add_share(server, login, password, path, kind, permissions, share_with="", link_password="", expires=""):
-    """Share with a link, a person or a group. Returns the new share. expires: "YYYY-MM-DD" or ""."""
+def add_share(server, login, password, path, kind, permissions, share_with="", link_password="", expires=None):
+    """Share with a link, a person or a group. Returns the new share.
+    expires: "YYYY-MM-DD"; "" for none, which must be said, or the server puts its default date;
+    None leaves the server's default."""
     form = {"path": "/" + path.strip("/"), "shareType": kind, "permissions": permissions}
     if share_with:
         form["shareWith"] = share_with
     if link_password:
         form["password"] = link_password
-    if expires:
+    if expires is not None:
         form["expireDate"] = expires
     status, data = _call(server + _SHARES + "?format=json", form=form, headers=_share_headers(login, password))
     try:
-        return _share(data["ocs"]["data"])
+        share = _share(data["ocs"]["data"]) if status == 200 else None
     except (TypeError, KeyError, ValueError, AttributeError):
-        raise _ocs_error(data, status, tr("The server refused to share it (status {0}).")) from None
+        share = None
+    if not share or not share["id"] or (kind == LINK and not share["url"]):
+        raise _ocs_error(data, status, tr("The server refused to share it (status {0})."))
+    return share
 
 
 def change_share(server, login, app_password, share_id, **changes):

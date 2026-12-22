@@ -82,6 +82,10 @@
   "uploaded file": [
    "file caricato",
    "file caricati"
+  ],
+  "day": [
+   "giorno",
+   "giorni"
   ]
  },
  "texts": {
@@ -96,7 +100,6 @@
   " Open the Problems tab to choose what to keep.": " Aprire la scheda Problemi per scegliere cosa mantenere.",
   " and mounted": " e montato",
   " and mounted at ~/{0}/{1}": " e montato in ~/{0}/{1}",
-  " copied to the clipboard: ": " copiato negli appunti: ",
   " earlier": " in precedenza",
   " for {0}": " da {0}",
   " in the last minutes": " negli ultimi minuti",
@@ -238,7 +241,6 @@
   "Errors": "Errori",
   "Every remote in your rclone configuration already has a mount. Add a remote with \"rclone config\" first.": "Ogni remote della configurazione di rclone ha già un montaggio. Aggiungere prima un remote con «rclone config».",
   "Everything is uploaded": "Tutto è stato caricato",
-  "Existing public link": "Link pubblico esistente",
   "Extension installed. Restart Files (nautilus -q) to load it.": "Estensione installata. Riavviare File (nautilus -q) per caricarla.",
   "Failed": "Non riuscito",
   "File": "File",
@@ -312,7 +314,6 @@
   "Local cache": "Cache locale",
   "Local cache limit:": "Limite della cache locale:",
   "Local space freed": "Spazio locale liberato",
-  "Make \"{0}\" public?\n\nAnyone who gets the link will be able to open {1} without signing in. The link has no password and does not expire. You can remove it later in Nextcloud.": "Rendere pubblico «{0}»?\n\nChiunque riceva il link potrà aprire {1} senza effettuare l'accesso. Il link non ha password e non scade. Può essere rimosso in seguito in Nextcloud.",
   "Mount": "Montaggio",
   "Mount an existing remote": "Monta un remote esistente",
   "Mount it in ~/{0} now": "Montalo ora in ~/{0}",
@@ -333,7 +334,6 @@
   "Never": "Mai",
   "New mount": "Nuovo montaggio",
   "New mount…": "Nuovo montaggio…",
-  "New public link": "Nuovo link pubblico",
   "Next": "Avanti",
   "Nextcloud account {0} saved{1}": "Account Nextcloud {0} salvato{1}",
   "No SSH server answered at {0}, port {1}.": "Nessun server SSH ha risposto a {0}, porta {1}.",
@@ -490,7 +490,6 @@
   "The queue shows again as soon as the mount answers. Mount > Restart mount starts it afresh.": "La coda viene mostrata di nuovo non appena il montaggio risponde. Montaggio > Riavvia montaggio lo fa ripartire da capo.",
   "The remote path must look like Remote: or Remote:/folder.": "Il percorso remoto deve avere la forma Remote: o Remote:/cartella.",
   "The server pointed the sign-in at a different address, so it was not continued.": "Il server ha indirizzato l'accesso verso un indirizzo diverso, quindi non è stato proseguito.",
-  "The server refused to create a link (status {0}).": "Il server ha rifiutato di creare un link (stato {0}).",
   "The server sent the request on to {0}, so it was not continued. If that is the right server, use its address instead.": "Il server ha inoltrato la richiesta a {0}, quindi non è stata proseguita. Se quello è il server corretto, usare il suo indirizzo.",
   "The server stopped the sign-in (status {0}).": "Il server ha interrotto l'accesso (stato {0}).",
   "The sign-in was not finished within 20 minutes. Start it again.": "L'accesso non è stato completato entro 20 minuti. Avviarlo di nuovo.",
@@ -636,7 +635,6 @@
   "Free up local space on:": "Liberare spazio locale su:",
   "{0} was started again but its folder is still empty: rclone is waiting for the storage to answer. The files will appear by themselves once it does.": "{0} è stato riavviato ma la sua cartella è ancora vuota: rclone attende la risposta dell'archivio. I file compariranno da soli non appena risponderà.",
   "Waiting for {0} to be mounted again…": "In attesa che {0} venga montato di nuovo…",
-  " It opens only for people who already have access.": " Si apre solo per chi ha già accesso.",
   "Anyone who gets the link will be able to open it without signing in.": "Chiunque riceva il link potrà aprirlo senza accedere.",
   "Anyone with the link": "Chiunque abbia il link",
   "Can edit": "Può modificare",
@@ -653,8 +651,6 @@
   "File drop (upload only)": "Deposito file (solo caricamento)",
   "Google Drive did not give the id of this item.": "Google Drive non ha fornito l'identificativo di questo elemento.",
   "Group: {0}": "Gruppo: {0}",
-  "Internal link": "Link interno",
-  "Leave empty to keep the current password": "Lascia vuoto per mantenere la password attuale",
   "Link copied to the clipboard: ": "Link copiato negli appunti: ",
   "Make \"{0}\" public?\n\nAnyone who gets the link will be able to open {1} without signing in, until the link stops working in 7 days.": "Rendere pubblico \"{0}\"?\n\nChiunque riceva il link potrà aprire {1} senza accedere, finché il link smetterà di funzionare tra 7 giorni.",
   "Make \"{0}\" public?\n\nAnyone who gets the link will be able to open {1} without signing in. If it already has a public link, that one is given back. You can remove it later in {2}.": "Rendere pubblico \"{0}\"?\n\nChiunque riceva il link potrà aprire {1} senza accedere. Se ha già un link pubblico, viene restituito quello. Potrai rimuoverlo più tardi in {2}.",
@@ -713,6 +709,28 @@
   "{0} is not a Nextcloud account.": "{0} non è un account Nextcloud.",
   "As set in Nextcloud": "Come impostato in Nextcloud",
   "OneDrive sent the request on to another address, so it was not continued.": "OneDrive ha inoltrato la richiesta a un altro indirizzo, quindi non è stata proseguita.",
-  "{0} can make public links to files only, not to folders.": "{0} può creare link pubblici solo a file, non a cartelle."
+  "{0} can make public links to files only, not to folders.": "{0} può creare link pubblici solo a file, non a cartelle.",
+  "Existing public link copied to the clipboard: {0}": "Link pubblico esistente copiato negli appunti: {0}",
+  "Existing public link: {0}": "Link pubblico esistente: {0}",
+  "Internal link copied to the clipboard: {0}": "Link interno copiato negli appunti: {0}",
+  "Internal link: {0}": "Link interno: {0}",
+  "It opens only for people who already have access.": "Si apre solo per chi ha già accesso.",
+  "It stops working on {0}.": "Smetterà di funzionare il {0}.",
+  "Make \"{0}\" public?\n\nAnyone who gets the link will be able to open {1} without signing in. {2} You can remove it later in Nextcloud.": "Rendere pubblico \"{0}\"?\n\nChiunque riceva il link potrà aprire {1} senza accedere. {2} Potrai rimuoverlo più tardi in Nextcloud.",
+  "New public link copied to the clipboard: {0}": "Nuovo link pubblico copiato negli appunti: {0}",
+  "New public link: {0}": "Nuovo link pubblico: {0}",
+  "The link has no password and does not expire.": "Il link non ha password e non scade.",
+  "This Nextcloud server requires a password on public links.": "Questo server Nextcloud richiede una password sui link pubblici.",
+  "This Nextcloud server requires a password on public links. Use Share options… to create one.": "Questo server Nextcloud richiede una password sui link pubblici. Usa Opzioni di condivisione… per crearne uno.",
+  "Type the password: this Nextcloud server requires one.": "Digita la password: questo server Nextcloud la richiede.",
+  "Unchanged if left empty": "Invariata se lasciata vuota",
+  "Nextcloud is limiting how many shares can be made in a short time. Try again in a few minutes.": "Nextcloud limita quante condivisioni si possono creare in poco tempo. Riprova tra qualche minuto.",
+  "Public link copied to the clipboard: {0}": "Link pubblico copiato negli appunti: {0}",
+  "Public link: {0}": "Link pubblico: {0}",
+  "Share \"{0}\" by link?\n\nAnyone in your organization who gets the link will be able to open {1}. If it already has such a link, that one is given back. You can remove it later in {2}.": "Condividere \"{0}\" tramite link?\n\nChiunque nella tua organizzazione riceva il link potrà aprire {1}. Se ha già un link così, viene restituito quello. Potrai rimuoverlo più tardi in {2}.",
+  "The link asks for the password set for this account in rclone's settings.": "Il link chiede la password impostata per questo account nelle impostazioni di rclone.",
+  "The link has no password and stops working after {0}.": "Il link non ha password e smetterà di funzionare dopo {0}.",
+  "This Nextcloud server requires public links to stop working within {0}.": "Questo server Nextcloud richiede che i link pubblici smettano di funzionare entro {0}.",
+  "With this link they can also change it, not only open it.": "Con questo link si potrà anche modificarlo, non solo aprirlo."
  }
 }

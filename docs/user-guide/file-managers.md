@@ -193,17 +193,32 @@ puts it on the clipboard.
 3. A notification shows the link, and it is on the clipboard.
 
 On **Nextcloud**, rclonefox first asks the server whether the item already has a public link. If
-it does, **that link is reused as it is**: nothing changes on the server, so nothing is asked, and
+it has a view-only link without a password, **that link is reused as it is**: nothing changes on
+the server, so nothing is asked, and
 the notification reads "Existing public link copied to the clipboard: …". A new link is
-read-only, with no password and no expiry date; **Share options…** changes that.
+read-only and has no password; **Share options…** changes that. Links with edit rights, file drop
+or a password, made in **Share options…**, are not handed out by this entry: it makes a view-only
+link next to them.
+
+Your server's administrator may require more of public links, and rclonefox reads those rules
+from the server before asking:
+
+- **A password is required**: the menu entry cannot make a link without one, so it says "This
+  Nextcloud server requires a password on public links. Use Share options… to create one."
+  In **Share options…**, **Protect with a password** is then ticked and cannot be unticked.
+- **Links expire**: the question says after how many days, the notification gives the date, and
+  in **Share options…** the date is set from the start; when it is a maximum, no later date can
+  be chosen.
 
 On the **other services** the link is made by rclone. Making it publishes the item, so rclonefox
 asks every time; if the item already has a public link, the service usually gives that one back.
 
 - Google Drive: anyone with the link can view.
-- OneDrive: an anonymous view link. For a single file on a personal OneDrive, rclone turns it into
-  a direct download address. Some work accounts do not allow public links; the message then says
-  so.
+- OneDrive: by default an anonymous view link. rclone makes it as the account's rclone settings
+  say: with `link_scope = organization` only people of your organization can open it, with
+  `link_type = edit` they can also change the item, and with `link_password` it asks for that
+  password; the question says so in each case. For a single file, rclone turns the link into a
+  direct download address. Some work accounts do not allow public links; the message then says so.
 - Dropbox, Box, pCloud: the service's shared link.
 - S3: a signed address that **stops working after 7 days**, the longest S3 allows. It cannot be
   removed earlier, except by changing the storage's access keys.
@@ -214,6 +229,9 @@ The question names what it will publish:
 >
 > Anyone who gets the link will be able to open this file without signing in. The link has no
 > password and does not expire. You can remove it later in Nextcloud.
+
+(On a server where links expire, the third sentence reads "The link has no password and stops
+working after 7 days.", with the server's number of days.)
 
 For a folder the text says "this folder and everything in it". Press **Create public link** to go
 on, or **Cancel**. After **Cancel**: "No link was created."
@@ -246,8 +264,9 @@ The buttons:
 - **Copy link**: the selected public link, to the clipboard.
 - **Remove**: stops the selected share after a confirmation. Whoever used it loses access.
 
-The server's own rules apply: if the administrator requires a password or an expiry date on links,
-or forbids sharing with groups, the server refuses and its message is shown.
+The server's own rules apply. A required password or expiry date on links is shown in the window
+before you choose (see above). Anything else the server does not allow, such as sharing with
+groups, is refused when you confirm, and its message is shown.
 
 ### Things to know
 

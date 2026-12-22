@@ -172,8 +172,12 @@ puts it on the clipboard. If the window is not running, the link is only printed
 notification).
 
 - On Nextcloud and ownCloud, rclonefox asks the server (OCS share API) whether the item already
-  has a public link. If it does, that link is reused and nothing is asked. A new link is
-  read-only, with no password and no expiry date.
+  has a view-only public link without a password. If it does, that link is reused and nothing is
+  asked; other links of the item (edit, file drop, password) are left as they are. A new link is
+  read-only, without a password. The server's rules for links are read first (capabilities
+  `files_sharing.public`): when a password is required, no link is made and the command says to
+  use `share-options`; when links expire, the question says after how many days and the result
+  gives the date.
 - On the other services the link comes from rclone's `operations/publiclink`, called on the
   mount's remote control. On S3 it is asked with `expire` set to `7d`, the longest a signed
   address may live.

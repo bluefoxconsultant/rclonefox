@@ -263,13 +263,7 @@ appended when they apply, each starting with its own space:
 " {0} could not be confirmed on the remote and were kept."
 ```
 
-```
-"New public link" | "Existing public link"
-" copied to the clipboard: "
-```
-
-giving `New public link copied to the clipboard: https://…`. The same pattern is used for
-`"Account {0} saved"` + `" and mounted"`, for `"Up to date"` + `" · cache {0}"`, and for the
+The same pattern is used for `"Account {0} saved"` + `" and mounted"`, for `"Up to date"` + `" · cache {0}"`, and for the
 status lines built with ` · ` separators.
 
 **A text after a line break.** In the mount list, the second line of an entry is a separate text
