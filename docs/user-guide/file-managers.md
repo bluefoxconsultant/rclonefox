@@ -89,8 +89,9 @@ Press **Install** next to Thunar. rclonefox adds its entries to Thunar's *custom
 - There are no status emblems in Thunar.
 - The entries keep the language they were installed in. After changing rclonefox's language,
   press **Remove** and **Install** again.
-- The public-link entry is labelled **Create public link… (Nextcloud)** and is offered for a
-  single item. On a mount that is not a Nextcloud account it only says so.
+- The entries of the storage service (website, internal link, public link, share options) name
+  the services they work with and are offered for a single item. On a mount whose service does
+  not offer one, it only says so. See [Actions of the storage service](#actions-of-the-storage-service).
 
 **Remove** takes out the rclonefox actions and leaves the others.
 
@@ -125,7 +126,7 @@ applies to everything inside it**, at any depth. The result is shown as a deskto
 | **Always upload this first** | Adds a priority rule: this file, or everything in this folder, always uploads first. |
 | **Always hold this** | Adds a priority rule: this file, or everything in this folder, is always held. |
 | **Forget rule for this** | Removes the rule made for exactly this file or folder. |
-| **Create public link…** | Nextcloud mounts only, one item at a time. See below. |
+| **Open in …**, **Copy internal link**, **Create public link…**, **Share options…** | One item at a time, on mounts whose service offers them. See [Actions of the storage service](#actions-of-the-storage-service). |
 
 Notes:
 
@@ -143,26 +144,71 @@ Notes:
 
 In Dolphin and GNOME Files the menu texts follow the language rclonefox is running in.
 
-## Create public link… for Nextcloud
+## Actions of the storage service
 
-On a mount that is a Nextcloud account, **Create public link…** makes a public, read-only link to
-one file or folder and puts it on the clipboard, ready to paste into a message.
+When **one** file or folder is selected, the submenu ends with what the storage service behind the
+mount offers for it, under the service's name. These entries are not shown for several items at
+once, nor on mounts whose service offers nothing more (SFTP, SMB, FTP, plain WebDAV, encrypted
+remotes).
 
-**To share a file or folder:**
+| Entry | Nextcloud, ownCloud | Google Drive | OneDrive | Dropbox, Box, pCloud | S3 |
+| --- | --- | --- | --- | --- | --- |
+| **Open in …** | Yes | Yes | Yes | | |
+| **Copy internal link** | Yes | Yes | Yes | | |
+| **Create public link…** | Yes | Yes | Yes | Yes | Yes, for 7 days |
+| **Share options…** | Yes | | | | |
 
-1. Right-click it inside the Nextcloud mount and choose **rclonefox > Create public link…**.
-2. If the item has no public link yet, confirm (see below).
+The service is recognised from the rclone remote: a WebDAV remote of vendor Nextcloud or ownCloud
+with the server's files address, or a remote of type `drive`, `onedrive`, `dropbox`, `box`,
+`pcloud` or `s3`.
+
+**The item must be on the service.** A file that is still waiting to upload is not there yet;
+these entries then say "… does not have this item yet. Wait until it has finished uploading."
+
+### Open in … and Copy internal link
+
+**Open in Nextcloud** (or Google Drive, OneDrive) opens the item's page on the service's website
+in your browser. **Copy internal link** puts the address of that page on the clipboard instead,
+ready to paste into a message.
+
+An internal link opens **only for people who already have access** to the item: it publishes
+nothing, so nothing is asked. It is the same link the service's own "Copy internal link" (or
+"Copy link" for people with access) gives:
+
+- Nextcloud: `https://SERVER/index.php/f/NUMBER`, the file's number on the server. It keeps
+  working when the file is renamed or moved.
+- Google Drive: the file's or folder's page (`drive.google.com/file/d/…` or `…/drive/folders/…`).
+- OneDrive: the page Microsoft gives for the item. rclonefox asks Microsoft Graph for it, with
+  the sign-in rclone keeps for the account. If that sign-in has run out, rclonefox says so; open
+  any file on the mount (rclone then renews it) and try again. OneDrive accounts configured with a
+  `tenant_url` are not supported for this yet.
+
+### Create public link…
+
+**Create public link…** makes a link that **anyone** who gets it can open without signing in, and
+puts it on the clipboard.
+
+1. Right-click the item inside the mount and choose **rclonefox > Create public link…**.
+2. Confirm (see below).
 3. A notification shows the link, and it is on the clipboard.
 
-### Reuse of an existing link
+On **Nextcloud**, rclonefox first asks the server whether the item already has a public link. If
+it does, **that link is reused as it is**: nothing changes on the server, so nothing is asked, and
+the notification reads "Existing public link copied to the clipboard: …". A new link is
+read-only, with no password and no expiry date; **Share options…** changes that.
 
-rclonefox first asks the server whether the item already has a public link. If it does, **that
-link is reused as it is**: nothing changes on the server, so nothing is asked, and the
-notification reads "Existing public link copied to the clipboard: …".
+On the **other services** the link is made by rclone. Making it publishes the item, so rclonefox
+asks every time; if the item already has a public link, the service usually gives that one back.
 
-### Confirmation
+- Google Drive: anyone with the link can view.
+- OneDrive: an anonymous view link. For a single file on a personal OneDrive, rclone turns it into
+  a direct download address. Some work accounts do not allow public links; the message then says
+  so.
+- Dropbox, Box, pCloud: the service's shared link.
+- S3: a signed address that **stops working after 7 days**, the longest S3 allows. It cannot be
+  removed earlier, except by changing the storage's access keys.
 
-Making a new link publishes the file, or the whole folder, so rclonefox asks first:
+The question names what it will publish:
 
 > Make "Report.pdf" public?
 >
@@ -172,28 +218,48 @@ Making a new link publishes the file, or the whole folder, so rclonefox asks fir
 For a folder the text says "this folder and everything in it". Press **Create public link** to go
 on, or **Cancel**. After **Cancel**: "No link was created."
 
-The new link is read-only, has no password and no expiry date. The notification reads "New public
-link copied to the clipboard: …".
+To remove a link made on Google Drive, OneDrive, Dropbox, Box or pCloud, use the service's own
+sharing settings on its website (**Open in …** takes you there for the first two).
 
-### Removing a link
+### Share options… (Nextcloud)
 
-rclonefox does not remove links. Open Nextcloud in a browser, find the file or folder, open its
-sharing panel and delete the share link there. In the same place you can add a password or an
-expiry date to it.
+**Share options…** opens a window that lists every share of the item made by your account, and
+changes them on the server at once:
+
+| Column | Shows |
+| --- | --- |
+| **Shared with** | "Public link", a person's name, or "Group: …" |
+| **Rights** | **View only**, **Can edit**, or for a folder link **File drop (upload only)** |
+| **Password** | Whether a public link asks for a password |
+| **Expires** | The date the share stops working, or "Never" |
+
+The buttons:
+
+- **New public link…**: choose the rights, optionally a password and an expiry date, then
+  **Create link**. The new link is put on the clipboard.
+- **Share with someone…**: type part of a name, user name or group (at least two letters), pick
+  it in the list, then choose the rights and an optional expiry date. The person sees the item in
+  their own Nextcloud, under "Shared with you".
+- **Change…** (or double-click): rights, password and expiry date of the selected share. For a
+  link that has a password, leave the field empty to keep it, or untick **Protect with a password**
+  to remove it.
+- **Copy link**: the selected public link, to the clipboard.
+- **Remove**: stops the selected share after a confirmation. Whoever used it loses access.
+
+The server's own rules apply: if the administrator requires a password or an expiry date on links,
+or forbids sharing with groups, the server refuses and its message is shown.
 
 ### Things to know
 
-- It works for one item at a time: "Choose one file or folder to share."
-- The mount must be a Nextcloud account, as made by **Add Nextcloud account…** (or a WebDAV
-  account set to Nextcloud or ownCloud with the server's files address). Otherwise: "… is not a
-  Nextcloud account, so it cannot make share links." In Dolphin and GNOME Files the entry is only
-  shown on Nextcloud mounts.
 - The link is put on the clipboard by the running rclonefox. If rclonefox is not running, the
-  link is still created and shown in the notification, but not copied.
-- The server can refuse (sharing by link disabled by the administrator, for example); its message
-  is shown.
-- The `openssl` program must be installed: rclonefox uses it to read the account's stored
-  password without exposing it on a command line.
+  link is still created and shown in the notification, but not copied (the **Share options…**
+  window copies it itself while it is open).
+- The `openssl` program must be installed for Nextcloud: rclonefox uses it to read the account's
+  stored password without exposing it on a command line.
+- In Thunar, which cannot tell one folder from another, the four entries are always offered:
+  **Open on the website (Nextcloud, Google Drive, OneDrive)**, **Copy internal link (…)**,
+  **Create public link…** and **Share options… (Nextcloud)**. On a mount whose service does not
+  offer one, it only says so.
 
 ## The same actions from the command line
 

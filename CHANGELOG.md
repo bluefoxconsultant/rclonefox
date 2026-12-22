@@ -2,6 +2,25 @@
 
 Notable changes in each release. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+
+### Added
+- File-manager menus (Dolphin, GNOME Files, Thunar) end with what the storage service offers for
+  one selected item, under the service's name:
+  - **Open in Nextcloud / Google Drive / OneDrive**: the item's page on the website.
+  - **Copy internal link**: the address of that page, which opens only for people who already
+    have access.
+  - **Create public link…** now also on Google Drive, OneDrive, Dropbox, Box, pCloud and S3 (a
+    signed link valid for 7 days), through rclone, after a confirmation.
+  - **Share options…** for Nextcloud: list, create, change and remove public links (rights,
+    password, expiry date, file drop) and shares with people and groups of the server.
+- Commands `open-online`, `copy-link` and `share-options`.
+
+### Changed
+- `overlay.json` lists, for each mount, its service and the actions offered with their menu text;
+  the Dolphin plugin and the GNOME Files extension build those entries from it. State written by an
+  earlier version still gives the Nextcloud public link.
+
 ## 0.7.0 – 2026-12-17
 
 First public release.

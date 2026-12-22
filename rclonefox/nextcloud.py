@@ -12,6 +12,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 from .i18n import tr
 
 USER_AGENT = f"rclonefox ({socket.gethostname()})"     # shown in Nextcloud's list of devices
@@ -76,10 +77,10 @@ class _SameServerOnly(urllib.request.HTTPRedirectHandler):
 _opener = urllib.request.build_opener(_SameServerOnly())
 
 
-def _call(url, form=None, headers=None, timeout=20):
-    """POST the form (or GET when there is none). Returns (status, parsed JSON or None)."""
+def _call(url, form=None, headers=None, timeout=20, method=None):
+    """POST the form (or GET when there is none; or the method named). Returns (status, parsed JSON or None)."""
     data = urllib.parse.urlencode(form).encode() if form is not None else None
-    req = urllib.request.Request(url, data=data, method="POST" if form is not None else "GET",
+    req = urllib.request.Request(url, data=data, method=method or ("POST" if form is not None else "GET"),
                                  headers={"User-Agent": USER_AGENT, "Accept": "application/json", **(headers or {})})
     try:
         with _opener.open(req, timeout=timeout) as resp:
@@ -195,20 +196,6 @@ def _share_headers(login, password):
     return {"Authorization": "Basic " + token, "OCS-APIRequest": "true"}
 
 
-def existing_share(server, login, password, path):
-    """Address of the public link a file or folder already has, or None. path is relative to the user's files."""
-    path = "/" + path.strip("/")
-    status, data = _call(server + _SHARES + "?format=json&reshares=false&path=" + urllib.parse.quote(path),
-                         headers=_share_headers(login, password))
-    try:
-        for share in data["ocs"]["data"]:
-            if share.get("share_type") == 3 and share.get("url"):
-                return str(share["url"])
-    except (TypeError, KeyError, AttributeError):
-        pass
-    return None
-
-
 def create_share(server, login, password, path):
     """Make a file or folder public (read only) and return the link's address."""
     path = "/" + path.strip("/")
@@ -223,3 +210,143 @@ def create_share(server, login, password, path):
         except (TypeError, KeyError):
             pass
         raise SignInError(message or tr("The server refused to create a link (status {0}).").format(status)) from None
+
+
+# ------------------------------------------------- one item: its id, its shares
+DAV_NS = "DAV:"
+OC_NS = "http://owncloud.org/ns"
+_PROPFIND = (b'<?xml version="1.0"?><d:propfind xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns">'
+             b'<d:prop><oc:fileid/></d:prop></d:propfind>')
+
+
+def item_dav_url(dav_root, path):
+    """WebDAV address of an item. dav_root: the remote's url; path: below it, with "/" between names."""
+    names = [urllib.parse.quote(n, safe="") for n in path.split("/") if n]
+    return "/".join([dav_root.rstrip("/")] + names)
+
+
+def file_id(dav_root, login, password, path):
+    """Nextcloud's internal number for a file or folder (what its internal link is made of)."""
+    req = urllib.request.Request(item_dav_url(dav_root, path), data=_PROPFIND, method="PROPFIND",
+                                 headers={"User-Agent": USER_AGENT, "Depth": "0",
+                                          "Content-Type": "application/xml; charset=utf-8",
+                                          **_share_headers(login, password)})
+    try:
+        with _opener.open(req, timeout=20) as resp:
+            body = resp.read(1 << 20)
+    except _Redirected as e:
+        raise SignInError(tr("The server sent the request on to {0}, so it was not continued. If that is the right server, use its address instead.").format(e)) from None
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            raise SignInError(tr("Nextcloud does not have this item yet. Wait until it has finished uploading.")) from None
+        raise SignInError(tr("The server refused (status {0}).").format(e.code)) from None
+    except (OSError, ValueError) as e:
+        raise SignInError(tr("Could not reach the server: {0}").format(getattr(e, 'reason', e))) from None
+    try:
+        found = ET.fromstring(body).find(f".//{{{OC_NS}}}fileid")
+    except ET.ParseError:
+        found = None
+    if found is None or not (found.text or "").strip().isdigit():
+        raise SignInError(tr("The server did not say which file this is."))
+    return found.text.strip()
+
+
+def internal_link(server, fileid):
+    """The address Nextcloud itself gives as "internal link": it opens only for people who have access."""
+    return f"{server}/index.php/f/{fileid}"
+
+
+# Permission bits of a Nextcloud share
+READ, UPDATE, CREATE, DELETE, SHARE = 1, 2, 4, 8, 16
+LINK, USER, GROUP = 3, 0, 1
+
+
+def _ocs_error(data, status, fallback):
+    try:
+        message = data["ocs"]["meta"]["message"]
+    except (TypeError, KeyError):
+        message = ""
+    return SignInError(str(message) if message else fallback.format(status))
+
+
+def _share(raw):
+    """The parts of a share the dialog shows, from the server's answer."""
+    kind = int(raw.get("share_type", -1))
+    expiration = str(raw.get("expiration") or "")[:10]
+    return {"id": str(raw.get("id", "")), "type": kind,
+            "with": str(raw.get("share_with_displayname") or raw.get("share_with") or ""),
+            "label": str(raw.get("label") or ""), "permissions": int(raw.get("permissions") or 0),
+            "expires": expiration, "url": str(raw.get("url") or ""), "folder": raw.get("item_type") == "folder",
+            # a link with a password carries it (hashed) in share_with, or says so in "password"
+            "protected": kind == LINK and bool(raw.get("password") or raw.get("share_with"))}
+
+
+def shares(server, login, password, path):
+    """Every share of this one item made by this account (links, people, groups)."""
+    path = "/" + path.strip("/")
+    status, data = _call(server + _SHARES + "?format=json&reshares=false&path=" + urllib.parse.quote(path),
+                         headers=_share_headers(login, password))
+    if status == 404:       # the path itself is unknown; an item without shares gets an empty list
+        raise SignInError(tr("Nextcloud does not have this item yet. Wait until it has finished uploading."))
+    if status != 200:       # a refusal also comes with an empty list: it must not read as "not shared"
+        raise _ocs_error(data, status, tr("The server refused (status {0})."))
+    try:
+        return [_share(s) for s in data["ocs"]["data"] if isinstance(s, dict)]
+    except (TypeError, KeyError, ValueError):
+        raise _ocs_error(data, status, tr("The server did not list the shares (status {0}).")) from None
+
+
+def add_share(server, login, password, path, kind, permissions, share_with="", link_password="", expires=""):
+    """Share with a link, a person or a group. Returns the new share. expires: "YYYY-MM-DD" or ""."""
+    form = {"path": "/" + path.strip("/"), "shareType": kind, "permissions": permissions}
+    if share_with:
+        form["shareWith"] = share_with
+    if link_password:
+        form["password"] = link_password
+    if expires:
+        form["expireDate"] = expires
+    status, data = _call(server + _SHARES + "?format=json", form=form, headers=_share_headers(login, password))
+    try:
+        return _share(data["ocs"]["data"])
+    except (TypeError, KeyError, ValueError, AttributeError):
+        raise _ocs_error(data, status, tr("The server refused to share it (status {0}).")) from None
+
+
+def change_share(server, login, app_password, share_id, **changes):
+    """Change permissions, password ("" removes it) or expireDate ("" removes it), one at a time:
+    older servers take a single change per request."""
+    for name, value in changes.items():
+        status, data = _call(server + _SHARES + "/" + urllib.parse.quote(share_id, safe="") + "?format=json",
+                             form={name: value}, method="PUT", headers=_share_headers(login, app_password))
+        meta = data.get("ocs") if isinstance(data, dict) else None
+        meta = meta.get("meta") if isinstance(meta, dict) else None
+        if status >= 400 or not isinstance(meta, dict) or meta.get("status") == "failure":
+            raise _ocs_error(data, status, tr("The server refused the change (status {0})."))
+
+
+def remove_share(server, login, password, share_id):
+    status, data = _call(server + _SHARES + "/" + urllib.parse.quote(share_id, safe="") + "?format=json",
+                         method="DELETE", headers=_share_headers(login, password))
+    if status >= 400:
+        raise _ocs_error(data, status, tr("The server refused to remove the share (status {0})."))
+
+
+def find_people(server, login, password, text, folder):
+    """People and groups this account may share with, for what was typed: [(label, kind, id)]."""
+    query = urllib.parse.urlencode({"format": "json", "search": text, "itemType": "folder" if folder else "file",
+                                    "perPage": 20, "lookup": "false"})
+    status, data = _call(server + "/ocs/v2.php/apps/files_sharing/api/v1/sharees?" + query,
+                         headers=_share_headers(login, password))
+    found = []
+    try:
+        result = data["ocs"]["data"]
+        for bucket in (result.get("exact") or {}, result):
+            for key in ("users", "groups"):
+                for entry in bucket.get(key) or []:
+                    value = entry.get("value") or {}
+                    kind, who = int(value.get("shareType", -1)), str(value.get("shareWith") or "")
+                    if kind in (USER, GROUP) and who and (kind, who) not in [(k, w) for _, k, w in found]:
+                        found.append((str(entry.get("label") or who), kind, who))
+    except (TypeError, KeyError, ValueError, AttributeError):
+        raise _ocs_error(data, status, tr("The server did not search (status {0}).")) from None
+    return found

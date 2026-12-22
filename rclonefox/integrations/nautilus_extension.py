@@ -18,6 +18,8 @@ ACTIONS = [("keep", "Always keep on this device"), ("free", "Free up space"),
            ("first", "Upload first"), ("back", "Upload last"), ("hold", "Hold upload"), ("release", "Release upload"),
            ("always-first", "Always upload this first"), ("always-hold", "Always hold this"),
            ("forget", "Forget rule for this")]
+# What a storage service may offer for one item; the state file says which ones each mount has.
+SERVICE_ACTIONS = ("open-online", "copy-link", "share", "share-options")
 
 
 def _same_process(pid, start):
@@ -64,18 +66,21 @@ class State:
                         if q in dirs:
                             break
                         dirs.add(q)
+                offered = [(str(a[0]), str(a[1])) for a in m.get("actions") or []
+                           if isinstance(a, list) and len(a) == 2 and a[0] in SERVICE_ACTIONS and a[1]]
+                if not offered and m.get("nextcloud"):         # state written by an older rclonefox
+                    offered = [("share", str(self.labels.get("share") or "Create public link…"))]
                 self.mounts.append({"root": root, "data": str(m.get("data") or ""), "meta": str(m.get("meta") or ""),
-                                    "nextcloud": bool(m.get("nextcloud")), "live": live,
+                                    "actions": offered, "live": live,
                                     "queued": queued, "queued_dirs": dirs})
             self.pins = [os.path.normpath(p) for p in data.get("pins") or [] if isinstance(p, str)]
         except (OSError, ValueError, AttributeError, TypeError):
             self.mounts, self.pins = [], []
 
     def mount_of(self, path):
-        for m in self.mounts:
-            if path == m["root"] or path.startswith(m["root"] + "/"):
-                return m
-        return None
+        """The innermost mount holding path, as the rclonefox command picks it."""
+        found = [m for m in self.mounts if path == m["root"] or path.startswith(m["root"] + "/")]
+        return max(found, key=lambda m: len(m["root"])) if found else None
 
     def emblem(self, path):
         """Emblem name for a path, or None. Same rules as the Dolphin plugin."""
@@ -131,11 +136,10 @@ class RclonefoxExtension(GObject.GObject, Nautilus.MenuProvider, Nautilus.InfoPr
         top = Nautilus.MenuItem(name=f"Rclonefox::{tag}", label="rclonefox", icon="rclonefox")
         sub = Nautilus.Menu()
         top.set_submenu(sub)
-        entries = list(ACTIONS)
-        if len(paths) == 1 and mounts[0]["nextcloud"]:
-            entries.append(("share", "Create public link…"))
+        entries = [(action, str(self.state.labels.get(action) or label)) for action, label in ACTIONS]
+        if len(paths) == 1:
+            entries += mounts[0]["actions"]
         for action, label in entries:
-            label = str(self.state.labels.get(action) or label)
             item = Nautilus.MenuItem(name=f"Rclonefox::{tag}::{action}", label=label)
             item.connect("activate", self._run, action, paths)
             sub.append_item(item)

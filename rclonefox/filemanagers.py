@@ -35,7 +35,10 @@ THUNAR_ACTIONS = [
     ("always-first", tr("Always upload this first"), "starred", True),
     ("always-hold", tr("Always hold this"), "process-stop", True),
     ("forget", tr("Forget rule for this"), "edit-undo", True),
-    ("share", tr("Create public link… (Nextcloud)"), "emblem-shared", False),
+    ("open-online", tr("Open on the website (Nextcloud, Google Drive, OneDrive)"), "internet-web-browser", False),
+    ("copy-link", tr("Copy internal link (Nextcloud, Google Drive, OneDrive)"), "edit-copy", False),
+    ("share", tr("Create public link") + "…", "emblem-shared", False),
+    ("share-options", tr("Share options… (Nextcloud)"), "configure", False),
 ]
 _KINDS = ("directories", "audio-files", "image-files", "other-files", "text-files", "video-files")
 

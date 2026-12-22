@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 from .i18n import tr
-from . import APP_ID, APP_NAME, cachescan, host, config, i18n, mounts as mountlib, nextcloud, rc
+from . import APP_ID, APP_NAME, cachescan, host, config, i18n, mounts as mountlib, nextcloud, online, rc
 from .discovery import discover
 from .util import human_size, instance_socket, plain, plural
 
@@ -14,7 +14,7 @@ ACTIONS = {"first": tr("moved to the front of the upload queue"), "back": tr("mo
            "hold": tr("held back from uploading"), "release": tr("released for upload")}
 RULES = {"always-first": "first", "always-hold": "hold", "forget": None}
 CACHE = ("keep", "free")
-ALL_ACTIONS = list(ACTIONS) + list(RULES) + list(CACHE) + ["share"]
+ALL_ACTIONS = list(ACTIONS) + list(RULES) + list(CACHE) + list(online.ACTIONS)
 AUTOSTART = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
                          "autostart", "rclonefox.desktop")
 
@@ -130,8 +130,12 @@ def run(action, paths, quiet=False, yes=False):
     if action == "free":
         return free(cfg, per_mount, quiet)
 
-    if action == "share":
+    if action == online.SHARE:
         return share(per_mount, quiet, yes)
+    if action in (online.OPEN, online.COPY):
+        return web_link(per_mount, action, quiet)
+    if action == online.OPTIONS:
+        return share_options(per_mount, quiet)
 
     done = skipped = 0
     errors = []
@@ -205,44 +209,103 @@ def to_clipboard(text):
         return False
 
 
-def share(per_mount, quiet=False, yes=False):
-    """Create (or reuse) a public Nextcloud link for one file or folder and put it on the clipboard.
-
-    Reusing a link changes nothing, so it is not asked about. Making a new one publishes the
-    file or the whole folder, so the user confirms first (yes=True skips the question).
-    """
+def _one_item(per_mount, quiet):
     items = [(m, rel) for m, rels in per_mount.values() for rel in rels]
     if len(items) != 1:
-        notify(tr("Choose one file or folder to share."), quiet)
+        notify(tr("Choose one file or folder."), quiet)
+        return None, None
+    return items[0]
+
+
+def share(per_mount, quiet=False, yes=False):
+    """Create (or reuse) a public link for one file or folder and put it on the clipboard.
+
+    On Nextcloud an existing link is reused, which changes nothing, so it is not asked about.
+    Making a new one publishes the file or the whole folder, so the user confirms first
+    (yes=True skips the question). Other services make the link through rclone.
+    """
+    mount, rel = _one_item(per_mount, quiet)
+    if mount is None:
         return 1
-    mount, rel = items[0]
-    remote, _, sub = (mount.source or "").partition(":")
+    name = os.path.basename(rel) or mount.name
+    what = tr("this folder and everything in it") if online.is_folder(mount, rel) else tr("this file")
     try:
-        settings = mountlib.remote_config(remote)
-        if not mountlib.is_nextcloud(settings):
-            notify(tr("{0} is not a Nextcloud account, so it cannot make share links.").format(mount.name), quiet)
+        service = online.service_of_mount(mount)
+        if service is None or online.SHARE not in service.actions:
+            notify(tr("{0} cannot make public links.").format(mount.name), quiet)
             return 1
-        server, base = nextcloud.split_dav_url(settings["url"])
-        path = "/".join(p for p in (base, sub.strip("/"), rel) if p)
-        login, password = settings.get("user", ""), mountlib.reveal(settings["pass"])
-        url, created = nextcloud.existing_share(server, login, password, path), False
-        if not url:
-            folder = os.path.isdir(os.path.join(mount.mountpoint, rel))
-            what = tr("this folder and everything in it") if folder else tr("this file")
-            if not yes and not confirm(
-                    tr("Create public link"),
-                    tr("Make \"{0}\" public?\n\nAnyone who gets the link will be able to open {1} without signing in. The link has no password and does not expire. You can remove it later in Nextcloud.").format(os.path.basename(rel) or mount.name, what),
-                    tr("Create public link")):
+        if not service.folder_links and online.is_folder(mount, rel):
+            notify(tr("{0} can make public links to files only, not to folders.").format(service.name), quiet)
+            return 1
+        if service.key == "nextcloud":
+            server, login, password, path = online.nextcloud_account(mount, rel)
+            # a refusal must not read as "no link yet": that would make a second one
+            links = [s["url"] for s in nextcloud.shares(server, login, password, path) if s["type"] == nextcloud.LINK and s["url"]]
+            url, created = (links[0] if links else None), False
+            if not url:
+                if not yes and not confirm(
+                        tr("Create public link"),
+                        tr("Make \"{0}\" public?\n\nAnyone who gets the link will be able to open {1} without signing in. The link has no password and does not expire. You can remove it later in Nextcloud.").format(name, what),
+                        tr("Create public link")):
+                    notify(tr("No link was created."), quiet)
+                    return 1
+                url, created = nextcloud.create_share(server, login, password, path), True
+        else:
+            if service.link_expires:
+                question = tr("Make \"{0}\" public?\n\nAnyone who gets the link will be able to open {1} without signing in, until the link stops working in 7 days.").format(name, what)
+            else:
+                question = tr("Make \"{0}\" public?\n\nAnyone who gets the link will be able to open {1} without signing in. If it already has a public link, that one is given back. You can remove it later in {2}.").format(name, what, service.name)
+            if not yes and not confirm(tr("Create public link"), question, tr("Create public link")):
                 notify(tr("No link was created."), quiet)
                 return 1
-            url, created = nextcloud.create_share(server, login, password, path), True
-    except (nextcloud.SignInError, RuntimeError, KeyError, OSError) as e:
+            url, created = online.public_link(mount, rel, service), True
+    except (nextcloud.SignInError, online.OnlineError, RuntimeError, KeyError, OSError, subprocess.SubprocessError) as e:
         notify(tr("Could not create a share link: {0}").format(e), quiet)
         return 1
     copied = to_clipboard(url)
     notify((tr("New public link") if created else tr("Existing public link"))
            + (tr(" copied to the clipboard: ") if copied else ": ") + url, quiet)
     return 0
+
+
+def web_link(per_mount, action, quiet=False):
+    """Open the item on the service's website, or put its internal link on the clipboard."""
+    mount, rel = _one_item(per_mount, quiet)
+    if mount is None:
+        return 1
+    try:
+        url = online.web_link(mount, rel)
+    except (online.OnlineError, OSError, subprocess.SubprocessError) as e:
+        notify(tr("Could not find it on the service: {0}").format(e), quiet)
+        return 1
+    if action == online.OPEN:
+        if online.open_in_browser(url):
+            return 0
+        notify(tr("No web browser could be started. The address is: ") + url, quiet)
+        return 1
+    copied = to_clipboard(url)
+    notify(tr("Internal link") + (tr(" copied to the clipboard: ") if copied else ": ") + url
+           + tr(" It opens only for people who already have access."), quiet)
+    return 0
+
+
+def share_options(per_mount, quiet=False):
+    """The window that lists and changes the shares of one Nextcloud file or folder."""
+    mount, rel = _one_item(per_mount, quiet)
+    if mount is None:
+        return 1
+    try:
+        account = online.nextcloud_account(mount, rel)
+        service = online.service_of_mount(mount)
+    except (online.OnlineError, nextcloud.SignInError, RuntimeError, KeyError, OSError, subprocess.SubprocessError) as e:
+        notify(tr("Could not open the share options: {0}").format(e), quiet)
+        return 1
+    if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
+        notify(tr("The share options need a desktop session."), quiet)
+        return 1
+    from . import sharedialog
+    return sharedialog.show(account, os.path.basename(rel) or mount.name, online.is_folder(mount, rel),
+                            service.name if service else "Nextcloud", to_clipboard)
 
 
 def _portal_autostart(enabled):

@@ -249,8 +249,9 @@ Messages you may see:
 | "The sign-in was not finished within 20 minutes. Start it again." | The link expired. |
 | "The account … was saved, but the mount could not be started: …" | The account exists. Try **Mount > New mount…**. |
 
-A Nextcloud mount also gets **Create public link…** in the file manager menu. See
-[File managers](file-managers.md#create-public-link-for-nextcloud).
+A Nextcloud mount also gets **Open in Nextcloud**, **Copy internal link**, **Create public link…**
+and **Share options…** in the file manager menu. See
+[File managers](file-managers.md#actions-of-the-storage-service).
 
 ## "New mount…" for an account that already exists
 

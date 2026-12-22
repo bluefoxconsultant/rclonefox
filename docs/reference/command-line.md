@@ -131,31 +131,65 @@ or 1 when a mount's cache folder was not found or a step failed for a mount.
 
 `keep` exits with status 0.
 
-### Public link
+### On the storage service
 
 ```
+rclonefox open-online PATH
+rclonefox copy-link PATH
 rclonefox share PATH
 rclonefox --yes share PATH
+rclonefox share-options PATH
 ```
 
-Creates a read-only public link for one file or folder in a Nextcloud mount and hands it to the
-running rclonefox window, which puts it on the clipboard. If the window is not running, the link
-is only printed (and shown in the notification).
+These act on **exactly one** file or folder, through the storage service behind its mount. With
+several paths: "Choose one file or folder." and exit status 1. Which service offers which action
+is listed in the user guide, under
+[Actions of the storage service](../user-guide/file-managers.md#actions-of-the-storage-service).
+The service is recognised from the rclone remote's settings (`rclone config dump`): a WebDAV
+remote of vendor `nextcloud` or `owncloud` whose address contains `/remote.php/dav/files/`, or a
+remote of type `drive`, `onedrive`, `dropbox`, `box`, `pcloud` or `s3`. On any other mount the
+command says it cannot do that and exits with status 1.
 
-- Exactly one path must be given.
-- The mount's remote must be a WebDAV remote of vendor `nextcloud` or `owncloud` whose address
-  contains `/remote.php/dav/files/`. Otherwise the command reports that the mount cannot make
-  share links.
-- If the file or folder already has a public link, that link is reused and nothing is asked.
+The item must already be on the service: one still waiting to upload is reported as such.
+
+**`open-online`** opens the item's page on the service's website (Nextcloud, ownCloud, Google
+Drive, OneDrive) with `xdg-open`, or Python's choice of browser when `xdg-open` is missing.
+
+**`copy-link`** hands the address of that page (the service's *internal link*, which opens only
+for people who already have access) to the running rclonefox window, which puts it on the
+clipboard. If the window is not running, the link is only printed.
+
+How the address is found:
+
+| Service | Request |
+|---|---|
+| Nextcloud, ownCloud | A WebDAV `PROPFIND` for the item's `oc:fileid`, with the account's stored app password. The link is `SERVER/index.php/f/FILEID`. |
+| Google Drive | `operations/stat` on the mount's remote control, for the item's `ID`. The top of the remote needs no request. |
+| OneDrive | `operations/stat` for the item's `ID` (`DRIVE#ITEM`), then `GET /v1.0/drives/DRIVE/items/ITEM?$select=webUrl` on Microsoft Graph for the account's region, with the access token rclone keeps in its configuration. An expired token is not sent. |
+
+**`share`** creates a public link for the item and hands it to the running rclonefox window, which
+puts it on the clipboard. If the window is not running, the link is only printed (and shown in the
+notification).
+
+- On Nextcloud and ownCloud, rclonefox asks the server (OCS share API) whether the item already
+  has a public link. If it does, that link is reused and nothing is asked. A new link is
+  read-only, with no password and no expiry date.
+- On the other services the link comes from rclone's `operations/publiclink`, called on the
+  mount's remote control. On S3 it is asked with `expire` set to `7d`, the longest a signed
+  address may live.
 - Creating a new link publishes the file, or the folder with everything in it, so rclonefox asks
   first: in the terminal when standard input is one (answer `y` or `yes`), otherwise in a small
   window. With neither a terminal nor a graphical session, no link is created. `--yes` skips the
   question.
 
-The link has no password and no expiry date. It can be removed in Nextcloud.
+Exit status: 0 when a link was found or created; 1 otherwise (several paths, a mount that cannot
+make links, the question was declined, or the service refused).
 
-Exit status: 0 when a link was found or created; 1 otherwise (several paths, not a Nextcloud
-mount, the question was declined, or the server refused).
+**`share-options`** opens the window that lists and changes the shares of one item on Nextcloud or
+ownCloud: public links with their rights, password and expiry date, and shares with people and
+groups of the server. It needs a graphical session. Exit status: 0 when the window was closed, 1
+when it could not be opened (not a Nextcloud mount, no desktop session, the stored password could
+not be read).
 
 ## File-manager integration
 
@@ -202,7 +236,7 @@ The protocol is one message per connection:
 | What the client sends | What the window does |
 |---|---|
 | Nothing; it connects and disconnects | Shows and raises the main window. |
-| `copy:<text>` followed by a newline | Puts `<text>` on the clipboard. Used by `share`, because a short-lived command cannot keep a clipboard. |
+| `copy:<text>` followed by a newline | Puts `<text>` on the clipboard. Used by `share`, `copy-link` and `share-options`, because a short-lived command cannot keep a clipboard. |
 
 When `rclonefox` is started without an action it first tries to connect to this socket (waiting up
 to 0.3 s). If something answers, it disconnects and exits. If nothing answers, a stale socket file
@@ -232,6 +266,9 @@ rclonefox free ~/rclone_mounts/Work/Handbook
 # public link from a script, without a question or a notification
 rclonefox --yes --quiet share ~/rclone_mounts/Work/Reports/summary.pdf
 
+# the same file's page on the service, in the browser
+rclonefox open-online ~/rclone_mounts/Work/Reports/summary.pdf
+
 # right-click menu and emblems in GNOME Files
 rclonefox integrate nautilus
 ```
@@ -243,7 +280,7 @@ rclonefox integrate nautilus
 | `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` | Where settings, history and state files live. See [Files](files.md). |
 | `XDG_RUNTIME_DIR` | Where the instance socket and the mounts' remote-control sockets live. |
 | `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG` | Interface language, when `language` in the settings file is `auto`. The first of them that is set decides; a language rclonefox does not have gives English. See [Configuration](configuration.md#language). |
-| `WAYLAND_DISPLAY`, `DISPLAY` | Decide whether `share` can ask its question in a window. |
+| `WAYLAND_DISPLAY`, `DISPLAY` | Decide whether `share` can ask its question in a window, and whether `share-options` can open. |
 
 ## See also
 

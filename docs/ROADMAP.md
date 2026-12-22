@@ -14,7 +14,9 @@
 | Explorer context menu | Dolphin menu |
 | Upload problems surfaced | Notifications, cache check, Problems tab |
 | Conflict copies | Yes, "Keep both" |
-| Share a link | Yes, for Nextcloud |
+| Share a link | Yes: Nextcloud, Google Drive, OneDrive, Dropbox, Box, pCloud, S3 |
+| View online, copy link | Yes: Nextcloud, Google Drive, OneDrive |
+| Manage access | Yes, for Nextcloud: password, expiry, edit rights, people and groups |
 | Storage quota | Yes |
 | Pause on metered network or battery | Yes |
 
@@ -24,7 +26,8 @@ Upload queue with reordering, holds and priority rules; speed limit and pause; s
 mount-only right-click menu in Dolphin; menus in Thunar and GNOME Files; the activity list; the
 Problems tab; settings that survive mount restarts; "keep on this device"; download progress;
 remote storage figures; conflict detection with "keep both"; automatic pause on metered networks
-and battery; Nextcloud share links; the storage account assistant (Nextcloud, browser sign-in
+and battery; Nextcloud share links and share options; opening items on the service's website and
+copying their internal link (Nextcloud, Google Drive, OneDrive); public links through rclone; the storage account assistant (Nextcloud, browser sign-in
 services, S3 family, SFTP, WebDAV, SMB, FTP); seven languages; the compact tray panel; an Arch
 package; a Flatpak build; unit tests and CI.
 
@@ -38,7 +41,9 @@ package; a Flatpak build; unit tests and CI.
 3. **Conflicts before the upload starts.** The check runs when a file enters the queue; with a short
    write-back delay rclone can upload first. A longer `--vfs-write-back`, or holding every changed
    file until it is checked, would close that gap at the cost of slower uploads.
-4. **Share options**: password, expiry date, edit rights, and sharing with a named user.
+4. **Share options on other services**: built for Nextcloud; Google Drive, OneDrive and the others
+   still only make a public link, managed on their website. OneDrive accounts with a `tenant_url`
+   cannot open items on the website yet.
 5. **Real pinning** still depends on rclone gaining a way to protect cache entries.
 6. **More services in the assistant**: Mega, Proton Drive, and rclone's encryption layer (crypt).
 7. **Queue actions from file managers are not remembered** across a mount restart, unlike the same
