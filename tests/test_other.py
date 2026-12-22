@@ -262,3 +262,60 @@ class FreeSpace(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DolphinPluginFolders(unittest.TestCase):
+    def test_default_folders_cover_arch_fedora_and_debian(self):
+        from rclonefox import ctl
+        for root in ("/usr/lib/qt6/plugins", "/usr/lib64/qt6/plugins", "/usr/lib/x86_64-linux-gnu/qt6/plugins"):
+            self.assertIn(root, ctl.SYSTEM_PLUGIN_ROOTS)
+
+
+class DolphinPlugins(unittest.TestCase):
+    """Plugins installed by a package are found wherever the distribution keeps Qt's plugins."""
+
+    def setUp(self):
+        import tempfile
+        from rclonefox import ctl
+        self.ctl = ctl
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        user = os.path.join(self.tmp.name, "home", ".local/lib/qt6/plugins/kf6")
+        files = [os.path.join(user, "overlayicon", "rclonefoxoverlay.so"),
+                 os.path.join(user, "kfileitemaction", "rclonefoxmenu.so")]
+        self.roots = [os.path.join(self.tmp.name, d) for d in ("usr/lib/qt6/plugins", "usr/lib64/qt6/plugins")]
+        for patch in (mock.patch.object(ctl, "_PLUGIN_DIR", user), mock.patch.object(ctl, "PLUGIN_FILES", files),
+                      mock.patch.object(ctl, "SYSTEM_PLUGIN_ROOTS", self.roots),
+                      mock.patch.object(ctl, "_qt_plugin_root", lambda: None)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def install(self, root, which=("overlayicon/rclonefoxoverlay.so", "kfileitemaction/rclonefoxmenu.so")):
+        for rel in which:
+            path = os.path.join(root, "kf6", rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            open(path, "w").close()
+
+    def test_none_installed(self):
+        self.assertFalse(self.ctl.dolphin_installed())
+
+    def test_fedora_lib64_package_is_found(self):
+        self.install(self.roots[1])
+        self.assertTrue(self.ctl.dolphin_installed())
+        self.assertTrue(self.ctl.dolphin_from_package())
+
+    def test_arch_package_is_still_found(self):
+        self.install(self.roots[0])
+        self.assertTrue(self.ctl.dolphin_installed())
+
+    def test_qt_own_plugin_folder_comes_first(self):
+        own = os.path.join(self.tmp.name, "qt")
+        self.install(own)
+        with mock.patch.object(self.ctl, "_qt_plugin_root", lambda: own):
+            self.assertEqual(self.ctl.system_plugin_files()[0],
+                             os.path.join(own, "kf6", "overlayicon", "rclonefoxoverlay.so"))
+
+    def test_both_plugins_must_be_in_the_same_folder(self):
+        self.install(self.roots[0], ("overlayicon/rclonefoxoverlay.so",))
+        self.install(self.roots[1], ("kfileitemaction/rclonefoxmenu.so",))
+        self.assertFalse(self.ctl.dolphin_installed())

@@ -2,6 +2,13 @@
 
 Notable changes in each release. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## Unreleased
+
+### Fixed
+- Dolphin plugins installed by a distribution package are found in Qt's own plugin folder, not
+  only in `/usr/lib/qt6/plugins` (Arch). On Fedora and openSUSE (`/usr/lib64`) and Debian
+  (multiarch folder), rclonefox took them for missing and offered to build them again.
+
 ## 0.7.0 – 2026-12-17
 
 First public release.

@@ -305,10 +305,34 @@ _PLUGIN_EXTRAS = [os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expandu
                   os.path.expanduser("~/.local/share/kio/servicemenus/rclonefox.desktop")]
 
 
+# Where distributions keep Qt 6 plugins: Arch and most others, Fedora and openSUSE (lib64),
+# Debian and Ubuntu (multiarch folder).
+SYSTEM_PLUGIN_ROOTS = ["/usr/lib/qt6/plugins", "/usr/lib64/qt6/plugins",
+                       "/usr/lib/x86_64-linux-gnu/qt6/plugins", "/usr/lib/aarch64-linux-gnu/qt6/plugins"]
+
+
+def _qt_plugin_root():
+    """The folder this Qt loads its plugins from, which is where a package puts them."""
+    try:
+        from PyQt6.QtCore import QLibraryInfo
+        return QLibraryInfo.path(QLibraryInfo.LibraryPath.PluginsPath) or None
+    except Exception:
+        return None
+
+
+def system_plugin_files():
+    """The two plugins as installed system-wide, in the first plugin folder that holds both; else None."""
+    roots = [_qt_plugin_root()] + SYSTEM_PLUGIN_ROOTS
+    for root in dict.fromkeys(r for r in roots if r):
+        files = [p.replace(_PLUGIN_DIR, os.path.join(root, "kf6")) for p in PLUGIN_FILES]
+        if all(os.path.exists(p) for p in files):
+            return files
+    return None
+
+
 def dolphin_installed():
     """True when both plugins are present, for this user or system-wide (from the package)."""
-    system = [p.replace(_PLUGIN_DIR, "/usr/lib/qt6/plugins/kf6") for p in PLUGIN_FILES]
-    return all(os.path.exists(p) for p in PLUGIN_FILES) or all(os.path.exists(p) for p in system)
+    return all(os.path.exists(p) for p in PLUGIN_FILES) or system_plugin_files() is not None
 
 
 def dolphin_from_package():
