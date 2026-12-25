@@ -36,6 +36,7 @@ public:
             return {};
         }
         QStringList paths;
+        bool waiting = !m_live; // something under the selection waits to upload (unknown: say yes)
         const QList<QUrl> urls = props.urlList();
         for (const QUrl &url : urls) {
             if (!url.isLocalFile()) {
@@ -51,6 +52,13 @@ public:
             single = found;
             if (found.isEmpty()) {
                 return {};
+            }
+            const QString rel = path == found ? QString() : path.mid(found.size() + 1);
+            for (const QString &q : m_queued.value(found)) {
+                if (rel.isEmpty() || q == rel || q.startsWith(rel + QLatin1Char('/'))) {
+                    waiting = true;
+                    break;
+                }
             }
             paths.append(path);
         }
@@ -72,6 +80,8 @@ public:
             const char *icon;
         };
         static const Entry entries[] = {
+            {"refresh", "Refresh folder", "view-refresh"},
+            {nullptr, nullptr, nullptr},
             {"keep", "Always keep on this device", "cloud-download"},
             {"free", "Free up space", "edit-clear-all"},
             {nullptr, nullptr, nullptr},
@@ -90,6 +100,10 @@ public:
                 continue;
             }
             QAction *act = menu->addAction(QIcon::fromTheme(QLatin1String(e.icon)), label(e.action, QString::fromUtf8(e.label)));
+            // the queue entries act only on files waiting to upload: greyed out when there are none
+            if (!waiting && isQueueAction(e.action)) {
+                act->setEnabled(false);
+            }
             const QStringList args = QStringList{QString::fromLatin1(e.action)} + paths;
             connect(act, &QAction::triggered, this, [program, args]() {
                 QProcess::startDetached(program, args);
@@ -126,6 +140,28 @@ public:
 
 private:
     QHash<QString, QJsonArray> m_actions; // mount root -> what its service offers for one item
+    QHash<QString, QStringList> m_queued; // mount root -> files waiting to upload, relative to it
+    bool m_live = false;                  // rclonefox is running, so m_queued is current
+
+    static bool isQueueAction(const char *action)
+    {
+        const QByteArray a(action);
+        return a == "first" || a == "back" || a == "hold" || a == "release";
+    }
+
+    static bool sameProcess(qint64 pid, qint64 start)
+    {
+        QFile f(QStringLiteral("/proc/%1/stat").arg(pid));
+        if (pid <= 0 || !f.open(QIODevice::ReadOnly)) {
+            return false;
+        }
+        if (start <= 0) {
+            return true; // state file from an older rclonefox, which did not record it
+        }
+        const QByteArray stat = f.readAll();
+        const QList<QByteArray> fields = stat.mid(stat.lastIndexOf(')') + 2).split(' ');
+        return fields.size() > 19 && fields.at(19).toLongLong() == start;
+    }
     QHash<QString, QString> m_services;   // mount root -> name of its service
     const QHash<QString, QString> m_known{{QStringLiteral("open-online"), QStringLiteral("internet-web-browser")},
                                           {QStringLiteral("copy-link"), QStringLiteral("edit-copy")},
@@ -143,6 +179,8 @@ private:
     {
         m_actions.clear();
         m_services.clear();
+        m_queued.clear();
+        m_live = false;
         QFile f(QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + QStringLiteral("/rclonefox/overlay.json"));
         if (!f.open(QIODevice::ReadOnly)) {
             return {};
@@ -150,6 +188,8 @@ private:
         QStringList roots;
         const QJsonObject state = QJsonDocument::fromJson(f.readAll()).object();
         m_labels = state.value(QLatin1String("labels")).toObject();
+        // the queue is only current while the rclonefox that wrote it runs
+        m_live = sameProcess(state.value(QLatin1String("pid")).toInteger(), state.value(QLatin1String("start")).toInteger());
         const QJsonArray mounts = state.value(QLatin1String("mounts")).toArray();
         for (const QJsonValue &v : mounts) {
             const QString root = QDir::cleanPath(v.toObject().value(QLatin1String("root")).toString());
@@ -162,6 +202,11 @@ private:
                     actions.append(QJsonArray{QStringLiteral("share"), label("share", QStringLiteral("Create public link…"))});
                 }
                 m_actions.insert(root, actions);
+                QStringList queued;
+                for (const QJsonValue &q : mount.value(QLatin1String("queued")).toArray()) {
+                    queued.append(q.toString());
+                }
+                m_queued.insert(root, queued);
                 m_services.insert(root, mount.value(QLatin1String("service")).toString());
             }
         }

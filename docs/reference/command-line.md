@@ -66,6 +66,31 @@ How paths are resolved:
 Every action prints one line with its result and, unless `--quiet` is given, also shows it as a
 desktop notification (through `notify-send`, when that program is installed).
 
+### Refresh
+
+**`refresh PATH...`** reads folders again from the remote, for changes made somewhere else: on the
+service's website, on another computer, by another program. A mount keeps the listing of a folder
+for a while (`--dir-cache-time`). Google Drive, OneDrive and Dropbox report their changes to
+rclone, but Nextcloud and other WebDAV servers, S3, SFTP, FTP and SMB do not: there a new or deleted
+file shows only once the listing has expired (5 minutes in the mounts rclonefox makes for them,
+1000 hours in mounts made before), or after a refresh.
+
+- A folder is read again (that folder, not the folders inside it). A file stands for the folder it
+  is in. The mount's root reads the top of the mount.
+- It uses `vfs/refresh` on the mount's remote control, so it works whether or not the rclonefox
+  window is running. Files waiting to upload stay listed.
+- rclone lists a folder removed on the remote as empty, and the folder above still shows it. So
+  when a refreshed folder comes back empty, the folder above is read too, and if the folder is no
+  longer there, the result says so: "\"Drafts\" is no longer on the server."
+- KDE programs showing the folders, Dolphin among them, are told to list them again
+  (`org.kde.KDirNotify.FilesAdded` on the session bus, through `gdbus`). GNOME Files and Thunar do
+  not listen for it: outside KDE, when something changed, the result adds "Press F5 in the file
+  manager to see the changes."
+
+The result says how many items appeared and disappeared, for example "\"Docs\" read again from the
+server. New: 2. Gone: 1." Exit status: 0; 1 when a folder could not be read again (the mount's
+remote control could not be reached, or rclone refused, with its reason).
+
 ### Queue actions
 
 These talk directly to the mount's remote control, so they work whether or not the rclonefox

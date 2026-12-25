@@ -254,10 +254,13 @@ class Nautilus(unittest.TestCase):
         self.ext = importlib.import_module("nautilus_extension")
         self.addCleanup(sys.modules.pop, "nautilus_extension", None)
 
-    def state(self, mounts, labels=None):
+    def state(self, mounts, labels=None, live=False):
         path = os.path.join(SCRATCH, "overlay-test.json")
+        from rclonefox.store import process_start
+        pid = os.getpid() if live else 0
         with open(path, "w") as f:
-            json.dump({"pid": 0, "labels": labels, "mounts": mounts, "pins": []}, f)
+            json.dump({"pid": pid, "start": process_start(pid) if live else 0, "labels": labels,
+                       "mounts": mounts, "pins": []}, f)
         state = self.ext.State(path)
         state.refresh()
         return state
@@ -271,6 +274,43 @@ class Nautilus(unittest.TestCase):
         state = self.state([{"root": "/m", "actions": []}, {"root": "/m/inner", "actions": [["share", "Lien"]]}])
         self.assertEqual(state.mount_of("/m/inner/f")["root"], "/m/inner")
         self.assertEqual(state.mount_of("/m/other")["root"], "/m")
+
+    def test_waiting_follows_the_queue_while_rclonefox_runs(self):
+        mounts = [{"root": "/m", "queued": ["Docs/sub/a.txt"]}, {"root": "/n", "queued": []}]
+        state = self.state(mounts, live=True)
+        self.assertEqual([state.waiting(p) for p in ("/m", "/m/Docs", "/m/Docs/sub/a.txt", "/m/Other", "/m/Docs/b", "/n")],
+                         [True, True, True, False, False, False])
+        stale = self.state(mounts)                     # rclonefox not running: the queue is not known
+        self.assertTrue(stale.waiting("/m/Other"))
+
+    def test_queue_entries_are_greyed_out_when_nothing_waits(self):
+        made = []
+
+        class Item:
+            def __init__(self, name, label):
+                self.name, self.sensitive = name, True
+                made.append(self)
+
+            def set_property(self, key, value):
+                self.sensitive = value if key == "sensitive" else self.sensitive
+
+            def connect(self, *args):
+                pass
+
+            def set_submenu(self, menu):
+                pass
+
+        self.ext.Nautilus.MenuItem = lambda name, label, icon=None: Item(name, label)
+        self.ext.Nautilus.Menu = lambda: types.SimpleNamespace(append_item=lambda item: None)
+        extension = self.ext.RclonefoxExtension.__new__(self.ext.RclonefoxExtension)
+        extension.state = self.state([{"root": "/m", "queued": ["Docs/a.txt"]}], live=True)
+        extension.state.refresh = lambda: None
+        greyed = lambda: {i.name.rsplit("::", 1)[-1] for i in made if not i.sensitive}
+        extension._menu(["/m/Other"], "files")
+        self.assertEqual(greyed(), {"first", "back", "hold", "release"})
+        made.clear()
+        extension._menu(["/m/Other", "/m/Docs"], "files")
+        self.assertEqual(greyed(), set())
 
     def test_state_from_an_older_rclonefox(self):
         state = self.state([{"root": "/m/nc", "nextcloud": True}, {"root": "/m/other"}], {"share": "Créer un lien public…"})

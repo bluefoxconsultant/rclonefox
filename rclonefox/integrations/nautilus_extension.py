@@ -14,10 +14,11 @@ from gi.repository import GObject, Nautilus
 
 STATE_FILE = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),
                           "rclonefox", "overlay.json")
-ACTIONS = [("keep", "Always keep on this device"), ("free", "Free up space"),
+ACTIONS = [("refresh", "Refresh folder"), ("keep", "Always keep on this device"), ("free", "Free up space"),
            ("first", "Upload first"), ("back", "Upload last"), ("hold", "Hold upload"), ("release", "Release upload"),
            ("always-first", "Always upload this first"), ("always-hold", "Always hold this"),
            ("forget", "Forget rule for this")]
+QUEUE_ACTIONS = ("first", "back", "hold", "release")      # they act only on files waiting to upload
 # What a storage service may offer for one item; the state file says which ones each mount has.
 SERVICE_ACTIONS = ("open-online", "copy-link", "share", "share-options")
 
@@ -82,6 +83,16 @@ class State:
         found = [m for m in self.mounts if path == m["root"] or path.startswith(m["root"] + "/")]
         return max(found, key=lambda m: len(m["root"])) if found else None
 
+    def waiting(self, path):
+        """Something under path waits to upload, or rclonefox is not running to say otherwise."""
+        m = self.mount_of(path)
+        if m is None or not m["live"]:
+            return True
+        if path == m["root"]:
+            return bool(m["queued"])
+        rel = path[len(m["root"]) + 1:]
+        return rel in m["queued"] or rel in m["queued_dirs"]
+
     def emblem(self, path):
         """Emblem name for a path, or None. Same rules as the Dolphin plugin."""
         m = self.mount_of(path)
@@ -139,8 +150,11 @@ class RclonefoxExtension(GObject.GObject, Nautilus.MenuProvider, Nautilus.InfoPr
         entries = [(action, str(self.state.labels.get(action) or label)) for action, label in ACTIONS]
         if len(paths) == 1:
             entries += mounts[0]["actions"]
+        waiting = any(self.state.waiting(p) for p in paths)
         for action, label in entries:
             item = Nautilus.MenuItem(name=f"Rclonefox::{tag}::{action}", label=label)
+            if action in QUEUE_ACTIONS and not waiting:
+                item.set_property("sensitive", False)         # greyed out: there is nothing to act on
             item.connect("activate", self._run, action, paths)
             sub.append_item(item)
         return [top]

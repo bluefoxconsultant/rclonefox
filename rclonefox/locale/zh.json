@@ -733,6 +733,14 @@
   "The link asks for the password set for this account in rclone's settings.": "该链接会要求输入 rclone 设置中为此账户配置的密码。",
   "The link has no password and stops working after {0}.": "该链接没有密码，将在 {0}后失效。",
   "This Nextcloud server requires public links to stop working within {0}.": "此 Nextcloud 服务器要求公开链接在 {0}内失效。",
-  "With this link they can also change it, not only open it.": "通过此链接，对方还可以修改它，而不仅是打开。"
+  "With this link they can also change it, not only open it.": "通过此链接，对方还可以修改它，而不仅是打开。",
+  "Refresh folder": "刷新文件夹",
+  "\"{0}\" read again from the server.": "已从服务器重新读取“{0}”。",
+  "{0} read again from the server.": "已从服务器重新读取{0}。",
+  "New: {0}. Gone: {1}.": "新增：{0}。已消失：{1}。",
+  "No item was added or removed.": "没有新增或移除任何项目。",
+  "Could not read again from the server: ": "无法从服务器重新读取: ",
+  "\"{0}\" is no longer on the server.": "“{0}”已不在服务器上。",
+  "Press F5 in the file manager to see the changes.": "在文件管理器中按 F5 查看更改。"
  }
 }

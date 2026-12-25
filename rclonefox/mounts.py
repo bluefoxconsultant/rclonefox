@@ -287,8 +287,17 @@ def rc_socket(remote):
     return f"unix://%t/{SOCKET_DIR}/rclone-{_slug(remote)}.sock"
 
 
+# Remotes that do not tell rclone what changed on them (rclone backend features: ChangeNotify false).
+# Kept 1000 hours, a folder listing would never show what was added or deleted elsewhere (on the
+# website, another computer); 5 minutes is rclone's own default. The others announce their changes.
+NO_CHANGE_NOTICE = ("webdav", "s3", "sftp", "ftp", "smb")
+SHORT_DIR_CACHE = "--dir-cache-time 5m"
+
+
 def default_flags(remote, backend):
     flags = list(DEFAULT_FLAGS) + ["--rc", f"--rc-addr {rc_socket(remote)}", "--rc-no-auth"]
+    if backend in NO_CHANGE_NOTICE:
+        flags = [SHORT_DIR_CACHE if f.split()[0] == "--dir-cache-time" else f for f in flags]
     if backend == "sftp":
         flags.append("--sftp-idle-timeout 5m")
     return flags

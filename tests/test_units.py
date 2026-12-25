@@ -24,6 +24,15 @@ class UnitText(unittest.TestCase):
         self.assertIn("ExecStartPre=/usr/bin/rm -f %t/rclonefox/rclone-work.sock", text)
         self.assertIn("--rc-no-auth", text)
 
+    def test_folder_listings_follow_whether_the_remote_reports_its_changes(self):
+        for backend in ("webdav", "s3", "sftp", "ftp", "smb"):       # nothing announced: rclone's 5 minutes
+            flags = mounts.default_flags("W", backend)
+            self.assertIn("--dir-cache-time 5m", flags, backend)
+            self.assertEqual(sum(f.startswith("--dir-cache-time") for f in flags), 1)
+        for backend in ("drive", "onedrive", "dropbox"):              # changes announced: kept long
+            self.assertIn("--dir-cache-time 1000h", mounts.default_flags("W", backend), backend)
+        self.assertIn("--dir-cache-time 1000h", mounts.DEFAULT_FLAGS)    # the shared list is not changed
+
     def test_fixed_path_not_the_session_one(self):
         self.assertIn("Environment=PATH=/usr/local/bin:/usr/bin:/bin\n", unit())
 

@@ -234,6 +234,90 @@ class Clipboard(unittest.TestCase):
         self.assertEqual(paste[:3], ["flatpak-spawn", "--host", "--watch-bus"])
 
 
+class Refresh(unittest.TestCase):
+    """Refresh folder: what is asked of rclone, what is said, and the call to Dolphin."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(dir=SCRATCH)
+        self.addCleanup(shutil.rmtree, self.root, True)
+        os.makedirs(os.path.join(self.root, "Docs"))
+        open(os.path.join(self.root, "Docs", "old.txt"), "w").close()
+        from rclonefox.discovery import Mount
+        self.mount = Mount(name="Work", url="unix:///nowhere/rc.sock", mountpoint=self.root)
+        self.calls, self.server = [], {}        # what rclone is asked; folder -> what it does when asked
+
+    def rc_call(self, _mount, method, params, timeout=4):
+        self.assertEqual(method, "vfs/refresh")
+        self.calls.append(params)
+        folder = params.get("dir", "")
+        effect = self.server.get(folder)
+        if callable(effect):
+            effect()
+        return {"result": {folder: effect if isinstance(effect, str) else "OK"}}
+
+    def run_refresh(self, *rels, desktop="KDE"):
+        said = []
+        with mock.patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": desktop}), \
+                mock.patch.object(ctl.rc, "call", self.rc_call), \
+                mock.patch.object(ctl, "notify", lambda text, quiet=False: said.append(text)), \
+                mock.patch.object(ctl, "_tell_file_managers") as told:
+            code = ctl.refresh({"Work": (self.mount, list(rels))})
+        return code, said[0], told
+
+    def test_a_file_stands_for_its_folder_and_changes_are_counted(self):
+        def change():
+            os.remove(os.path.join(self.root, "Docs", "old.txt"))
+            for name in ("a", "b"):
+                open(os.path.join(self.root, "Docs", name), "w").close()
+        self.server["Docs"] = change
+        code, said, told = self.run_refresh("Docs/old.txt")
+        self.assertEqual((code, self.calls), (0, [{"dir": "Docs"}]))
+        self.assertEqual(said, '"Docs" read again from the server. New: 2. Gone: 1.')
+        told.assert_called_once_with([os.path.join(self.root, "Docs")])
+
+    def test_the_top_of_the_mount_is_asked_with_no_folder(self):
+        code, said, _ = self.run_refresh("")
+        self.assertEqual((code, self.calls), (0, [{}]))       # dir="" would be "file does not exist"
+        self.assertIn("No item was added or removed.", said)
+
+    def test_a_folder_removed_on_the_server_is_found_through_its_parent(self):
+        os.makedirs(os.path.join(self.root, "Docs", "Gone"))
+        # rclone lists the missing folder as empty; the parent no longer has it
+        self.server["Docs"] = lambda: os.rmdir(os.path.join(self.root, "Docs", "Gone"))
+        code, said, _ = self.run_refresh("Docs/Gone")
+        self.assertEqual((code, self.calls), (0, [{"dir": "Docs/Gone"}, {"dir": "Docs"}]))
+        self.assertEqual(said, '"Docs" read again from the server. New: 0. Gone: 1. "Gone" is no longer on the server.')
+
+    def test_an_empty_folder_still_there_is_not_said_gone(self):
+        os.makedirs(os.path.join(self.root, "Docs", "Empty"))
+        code, said, _ = self.run_refresh("Docs/Empty")
+        self.assertEqual(code, 0)
+        self.assertNotIn("no longer", said)
+
+    def test_a_refusal_is_said_and_fails(self):
+        self.server["Docs"] = "permission denied"
+        code, said, told = self.run_refresh("Docs")
+        self.assertEqual(code, 1)
+        self.assertEqual(said, "Could not read again from the server: Work/Docs: permission denied")
+        told.assert_not_called()
+
+    def test_outside_kde_the_notification_says_to_press_f5(self):
+        hint = "Press F5 in the file manager to see the changes."
+        self.server["Docs"] = lambda: open(os.path.join(self.root, "Docs", "new"), "w").close()
+        self.assertIn(hint, self.run_refresh("Docs", desktop="GNOME")[1])
+        self.server["Docs"] = lambda: open(os.path.join(self.root, "Docs", "newer"), "w").close()
+        self.assertNotIn(hint, self.run_refresh("Docs", desktop="KDE")[1])     # Dolphin lists it again by itself
+        self.server["Docs"] = None
+        self.assertNotIn(hint, self.run_refresh("Docs", desktop="GNOME")[1])   # nothing changed, nothing to see
+
+    def test_dolphin_is_told_with_an_address_gdbus_reads_as_one_string(self):
+        seen = []
+        with mock.patch.object(ctl.host, "which", return_value="/usr/bin/gdbus"), \
+                mock.patch.object(ctl.host, "run", lambda command, **kw: seen.append(command)):
+            ctl._tell_file_managers(["/home/a/My 'odd' folder"])
+        self.assertEqual(seen[0][-2:], ["org.kde.KDirNotify.FilesAdded", "'file:///home/a/My%20%27odd%27%20folder'"])
+
+
 def entry(path, size=10):
     return cachescan.Entry(path=path, size=size, disk=size, dirty=False, atime=0, mtime=0)
 

@@ -26,6 +26,7 @@ _ID = "rclonefox-"      # every action we add carries an id starting with this
 
 # (action, label, icon, works on several items at once)
 THUNAR_ACTIONS = [
+    ("refresh", tr("Refresh folder"), "view-refresh", True),
     ("keep", tr("Always keep on this device"), "folder-download", True),
     ("free", tr("Free up space"), "edit-clear", True),
     ("first", tr("Upload first"), "go-top", True),

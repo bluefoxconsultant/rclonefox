@@ -117,6 +117,7 @@ applies to everything inside it**, at any depth. The result is shown as a deskto
 
 | Entry | What it does |
 | --- | --- |
+| **Refresh folder** | Reads the folder again from the storage service, to show files added, changed or deleted elsewhere (on the website, another computer). A selected file refreshes the folder it is in. Needed on Nextcloud, WebDAV, S3 and SFTP, which do not report their changes. See below. |
 | **Always keep on this device** | Marks the items to be downloaded and kept in the local cache. rclonefox downloads them while it is running. See [Always keep on this device](cache-and-space.md#always-keep-on-this-device). |
 | **Free up space** | Removes the local cached copies of the items, once the remote confirms it has each file with the same size. Also stops keeping an item that was marked "always keep". |
 | **Upload first** | Moves the items' queued files to the front of the upload queue. |
@@ -130,12 +131,19 @@ applies to everything inside it**, at any depth. The result is shown as a deskto
 
 Notes:
 
+- **Refresh folder** reads only the folder itself, not the folders inside it: refresh a subfolder
+  from inside it. Dolphin shows the new listing at once; in GNOME Files and Thunar, press F5
+  afterwards. The notification says what changed, for example "\"Docs\" read again from the
+  server. New: 2. Gone: 1.", and says so when a folder was deleted on the server.
 - **Free up space** from a file manager works while the mount runs. Files rclone has open, files
   waiting to upload and files kept on the device (inside a kept folder) are skipped. The
   notification says what was freed and what was kept, for example "Freed 1.2 GiB from 85 files.
   2 files still waiting to upload were kept."
-- The queue actions answer "Nothing there is waiting to upload." or "Nothing there is held." when
-  there is nothing to act on. Files that are already uploading cannot be moved.
+- In Dolphin and GNOME Files, **Upload first**, **Upload last**, **Hold upload** and **Release
+  upload** are greyed out when nothing under the selection is waiting to upload (they act only on
+  waiting files). They stay available when rclonefox is not running, since the queue is then not
+  known, and always in Thunar; there they answer "Nothing there is waiting to upload." or "Nothing
+  there is held." when there is nothing to act on. Files that are already uploading cannot be moved.
 - The "always" entries create ordinary [priority rules](upload-queue.md#priority-rules), added at
   the top of the list for that mount. You can see and edit them in **Queue > Priority rules…**.
   They apply while rclonefox is running.

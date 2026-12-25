@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Command-line actions on files and folders inside a mount (used by the Dolphin menu)."""
 import os
+import posixpath
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 from .i18n import tr
 from . import APP_ID, APP_NAME, cachescan, host, config, i18n, mounts as mountlib, nextcloud, online, rc
@@ -14,7 +16,8 @@ ACTIONS = {"first": tr("moved to the front of the upload queue"), "back": tr("mo
            "hold": tr("held back from uploading"), "release": tr("released for upload")}
 RULES = {"always-first": "first", "always-hold": "hold", "forget": None}
 CACHE = ("keep", "free")
-ALL_ACTIONS = list(ACTIONS) + list(RULES) + list(CACHE) + list(online.ACTIONS)
+REFRESH = "refresh"
+ALL_ACTIONS = [REFRESH] + list(ACTIONS) + list(RULES) + list(CACHE) + list(online.ACTIONS)
 AUTOSTART = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
                          "autostart", "rclonefox.desktop")
 
@@ -129,6 +132,8 @@ def run(action, paths, quiet=False, yes=False):
 
     if action == "free":
         return free(cfg, per_mount, quiet)
+    if action == REFRESH:
+        return refresh(per_mount, quiet)
 
     if action == online.SHARE:
         return share(per_mount, quiet, yes)
@@ -153,6 +158,95 @@ def run(action, paths, quiet=False, yes=False):
     notify(f"{plural(done, 'file')} {ACTIONS[action]}." if done else
            tr("Nothing there is waiting to upload.") if action != "release" else tr("Nothing there is held."), quiet)
     return 0
+
+
+def _entries(mount, folder):
+    try:
+        return set(os.listdir(os.path.join(mount.mountpoint, folder)))
+    except OSError:
+        return set()
+
+
+def _tell_file_managers(paths):
+    """Ask Dolphin (and every KDE program showing these folders) to list them again.
+
+    A mount gives no change events, so a file manager would keep showing the old listing.
+    """
+    if not host.which("gdbus"):
+        return
+    for path in paths:
+        try:
+            host.run(["gdbus", "emit", "--session", "--object-path", "/", "--signal",
+                      "org.kde.KDirNotify.FilesAdded", repr(Path(path).as_uri())],
+                     timeout=10, stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+
+def refresh(per_mount, quiet=False):
+    """Read folders again from the remote, for changes made elsewhere (on the website, another computer).
+
+    A mount keeps the listing of a folder for a long time (--dir-cache-time), and a service that does
+    not report its changes (Nextcloud and other WebDAV servers, S3, SFTP) shows nothing new until then.
+    A selected file stands for the folder it is in. Files waiting to upload stay listed.
+    """
+    added = gone = 0
+    done, errors, vanished = [], [], []
+
+    def read_again(m, f):
+        """Refresh one folder and count what changed in it. None, or rclone's reason."""
+        nonlocal added, gone
+        path = os.path.join(m.mountpoint, f)
+        if path in done:
+            return None
+        before = _entries(m, f)
+        # rclone takes the top of the mount only as "no folder named": dir="" is "file does not exist"
+        answer = (rc.call(m, "vfs/refresh", {"dir": f} if f else {}, timeout=120).get("result") or {}).get(f, "OK")
+        if answer != "OK":
+            return answer
+        after = _entries(m, f)
+        added, gone = added + len(after - before), gone + len(before - after)
+        done.append(path)
+        return None
+
+    for m, rels in per_mount.values():
+        # sorted, a folder comes after the folders above it
+        folders = sorted({rel if os.path.isdir(os.path.join(m.mountpoint, rel)) else posixpath.dirname(rel)
+                          for rel in rels})
+        for f in folders:
+            try:
+                error = read_again(m, f)
+                if f and (error == "file does not exist" or (error is None and not _entries(m, f))):
+                    # rclone lists a folder removed on the server as empty, and its parent still shows it:
+                    # the parent says whether it is still there
+                    parent = posixpath.dirname(f)
+                    if read_again(m, parent) is None and posixpath.basename(f) not in _entries(m, parent):
+                        vanished.append(posixpath.basename(f))
+                        error = None
+                        if os.path.join(m.mountpoint, f) in done:
+                            done.remove(os.path.join(m.mountpoint, f))
+            except rc.RcError as e:
+                errors.append(f"{m.name}: {e}")
+                continue
+            if error:
+                errors.append(f"{m.name}/{f}: {error}" if f else f"{m.name}: {error}")
+    if done:
+        _tell_file_managers(done)
+    texts = []
+    if done:
+        if len(done) == 1:
+            texts.append(tr("\"{0}\" read again from the server.").format(os.path.basename(done[0].rstrip("/")) or done[0]))
+        else:
+            texts.append(tr("{0} read again from the server.").format(plural(len(done), "folder")))
+        texts.append(tr("New: {0}. Gone: {1}.").format(added, gone) if added or gone
+                     else tr("No item was added or removed."))
+    texts += [tr("\"{0}\" is no longer on the server.").format(name) for name in vanished]
+    if (added or gone or vanished) and "KDE" not in os.environ.get("XDG_CURRENT_DESKTOP", "").upper().split(":"):
+        texts.append(tr("Press F5 in the file manager to see the changes."))    # only KDE programs listen for the call
+    if errors:
+        texts.append(tr("Could not read again from the server: ") + "; ".join(errors))
+    notify(" ".join(texts), quiet)
+    return 1 if errors else 0
 
 
 def free(cfg, per_mount, quiet=False):

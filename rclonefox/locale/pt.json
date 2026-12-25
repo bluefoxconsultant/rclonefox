@@ -731,6 +731,14 @@
   "The link asks for the password set for this account in rclone's settings.": "O link pede a senha definida para esta conta nas configurações do rclone.",
   "The link has no password and stops working after {0}.": "O link não tem senha e para de funcionar após {0}.",
   "This Nextcloud server requires public links to stop working within {0}.": "Este servidor Nextcloud exige que os links públicos parem de funcionar em até {0}.",
-  "With this link they can also change it, not only open it.": "Com este link também será possível alterá-lo, não só abri-lo."
+  "With this link they can also change it, not only open it.": "Com este link também será possível alterá-lo, não só abri-lo.",
+  "Refresh folder": "Atualizar pasta",
+  "\"{0}\" read again from the server.": "\"{0}\" lido novamente do servidor.",
+  "{0} read again from the server.": "{0} lidas novamente do servidor.",
+  "New: {0}. Gone: {1}.": "Novos: {0}. Removidos: {1}.",
+  "No item was added or removed.": "Nenhum item adicionado ou removido.",
+  "Could not read again from the server: ": "Não foi possível ler novamente do servidor: ",
+  "\"{0}\" is no longer on the server.": "\"{0}\" não está mais no servidor.",
+  "Press F5 in the file manager to see the changes.": "Pressione F5 no gerenciador de arquivos para ver as alterações."
  }
 }
