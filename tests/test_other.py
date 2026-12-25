@@ -2,15 +2,18 @@
 import fnmatch
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
+import time
 import types
 import unittest
 from unittest import mock
 
-from . import ROOT
-from rclonefox import cachescan, config, host, rc, services, store
+from . import ROOT, SCRATCH
+from rclonefox import cachescan, config, ctl, host, rc, services, store
 
 
 def service(title):
@@ -162,6 +165,73 @@ class Host(unittest.TestCase):
             self.assertTrue(discovery.reachable(inside))
             self.assertFalse(discovery.reachable(outside))
             self.assertTrue(discovery.reachable(discovery.Mount(name="c", url="http://127.0.0.1:5572")))
+
+
+class Clipboard(unittest.TestCase):
+    """On Wayland the link is copied by wl-copy and read back; the window is refused the clipboard there."""
+    LINK = "https://cloud.example.org/index.php/f/85"
+
+    def setUp(self):
+        self.bin = tempfile.mkdtemp(dir=SCRATCH)
+        self.held = os.path.join(self.bin, "held")
+        self.addCleanup(shutil.rmtree, self.bin, True)
+
+    def program(self, name, body):
+        path = os.path.join(self.bin, name)
+        with open(path, "w") as f:
+            f.write("#!/bin/sh\n" + body + "\n")
+        os.chmod(path, 0o755)
+
+    def env(self, wayland=True):
+        values = dict(os.environ, PATH=self.bin + os.pathsep + "/usr/bin:/bin")
+        values.pop("WAYLAND_DISPLAY", None)
+        if wayland:
+            values["WAYLAND_DISPLAY"] = "wayland-0"
+        return mock.patch.dict(os.environ, values, clear=True)
+
+    def no_window(self):
+        return mock.patch.object(ctl, "_to_window", side_effect=AssertionError("the window cannot copy on Wayland"))
+
+    def test_wl_copy_puts_it_there_and_it_is_read_back(self):
+        # like the real one, wl-copy leaves a helper behind that keeps its output open
+        self.program("wl-copy", f'cat > "{self.held}"; (sleep 30 &) ; exit 0')
+        self.program("wl-paste", f'cat "{self.held}"')
+        start = time.monotonic()
+        with self.env(), self.no_window():
+            self.assertTrue(ctl.to_clipboard(self.LINK))
+        self.assertLess(time.monotonic() - start, 5)
+        with open(self.held) as f:
+            self.assertEqual(f.read(), self.LINK)
+
+    def test_not_said_copied_when_the_clipboard_holds_something_else(self):
+        self.program("wl-copy", "cat > /dev/null")
+        self.program("wl-paste", "printf before")
+        with self.env(), self.no_window():
+            self.assertFalse(ctl.to_clipboard(self.LINK))
+
+    def test_without_wl_clipboard_nothing_is_claimed(self):
+        with self.env(), self.no_window(), mock.patch.object(ctl.host, "which", return_value=None):
+            self.assertFalse(ctl.to_clipboard(self.LINK))
+
+    def test_on_x11_the_running_window_holds_it(self):
+        with self.env(wayland=False), mock.patch.object(ctl, "_to_window", return_value=True) as window:
+            self.assertTrue(ctl.to_clipboard(self.LINK))
+        window.assert_called_once_with(self.LINK)
+
+    def test_in_a_sandbox_wl_copy_outlives_the_command(self):
+        commands = []
+
+        def run(command, **kwargs):
+            commands.append(command)
+            return types.SimpleNamespace(returncode=0, stdout=self.LINK.encode(), stderr=b"")
+
+        with self.env(), mock.patch.object(host, "IN_FLATPAK", True), mock.patch.object(host.subprocess, "run", run), \
+                mock.patch.object(host, "which", return_value="/usr/bin/x"):
+            self.assertTrue(ctl.to_clipboard(self.LINK))
+        copy, paste = commands
+        self.assertEqual(copy, ["flatpak-spawn", "--host", "wl-copy"])          # no --watch-bus: the helper stays
+        self.assertNotIn(self.LINK, " ".join(copy))
+        self.assertEqual(paste[:3], ["flatpak-spawn", "--host", "--watch-bus"])
 
 
 def entry(path, size=10):

@@ -197,7 +197,42 @@ def free(cfg, per_mount, quiet=False):
 
 
 def to_clipboard(text):
-    """Hand text to the running rclonefox window, which owns a clipboard. False if it is not running."""
+    """Put text on the clipboard. True only when it is there.
+
+    On Wayland a program may set the clipboard only just after the user typed or clicked in one of
+    its own windows. The menu entry is clicked in the file manager, so the running rclonefox window
+    is refused there, without an error (KWin cancels the copy). wl-copy, from wl-clipboard, goes
+    through the desktop's clipboard-manager protocol instead and stays behind to hold the text after
+    this command has ended; the clipboard is read back before saying it was copied. On X11 the
+    running window, which owns a clipboard, keeps it.
+    """
+    if os.environ.get("WAYLAND_DISPLAY"):
+        return _wl_copy(text)
+    return _to_window(text)
+
+
+def _wl_copy(text):
+    """Copy with wl-copy on the host, then check with wl-paste. False if wl-clipboard is missing."""
+    if not host.which("wl-copy"):
+        return False
+    data = text.encode()
+    try:
+        # the text goes in through the input: a command line can be read by other programs.
+        # wl-copy leaves a helper holding the clipboard: its output is not waited for, and in the
+        # sandbox it must not be ended with rclonefox (no --watch-bus)
+        if host.run(["wl-copy"], input=data, capture_output=False, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL, timeout=10, watch_bus=False).returncode != 0:
+            return False
+        if not host.which("wl-paste"):
+            return True
+        back = host.run(["wl-paste", "--no-newline"], stdin=subprocess.DEVNULL, timeout=10)
+        return back.returncode == 0 and back.stdout == data
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _to_window(text):
+    """Hand text to the running rclonefox window (X11). False if it is not running."""
     import socket
     try:
         with socket.socket(socket.AF_UNIX) as s:

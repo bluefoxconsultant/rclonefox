@@ -86,7 +86,7 @@ Folder: `/run/user/<uid>/` (created by the system, mode 0700, emptied at logout 
 
 | Path | Purpose |
 |---|---|
-| `rclonefox.sock` | The running window listens here for a second launch and for clipboard requests from `rclonefox share` and `rclonefox copy-link`. See [Command line](command-line.md#how-a-second-launch-talks-to-the-running-instance). The Flatpak build keeps this socket in its own runtime folder, `app/io.github.bluefoxconsultant.rclonefox/`. |
+| `rclonefox.sock` | The running window listens here for a second launch and for clipboard requests from `rclonefox share` and `rclonefox copy-link` on X11. See [Command line](command-line.md#how-a-second-launch-talks-to-the-running-instance). The Flatpak build keeps this socket in its own runtime folder, `app/io.github.bluefoxconsultant.rclonefox/`. |
 | `rclonefox/` (0700) | Folder for the mounts' remote-control sockets. Created by systemd through `RuntimeDirectory=rclonefox` in the mount units. |
 | `rclonefox/rclone-<name>.sock` | Remote-control socket of one mount. Created by rclone when the mount starts. A file left over from a crash is removed by the unit before the next start. |
 | `rclone-<name>.sock` | Where older units, written before the `rclonefox/` folder was introduced, keep their socket. They continue to work with the native install. |

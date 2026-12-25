@@ -155,9 +155,9 @@ The item must already be on the service: one still waiting to upload is reported
 **`open-online`** opens the item's page on the service's website (Nextcloud, ownCloud, Google
 Drive, OneDrive) with `xdg-open`, or Python's choice of browser when `xdg-open` is missing.
 
-**`copy-link`** hands the address of that page (the service's *internal link*, which opens only
-for people who already have access) to the running rclonefox window, which puts it on the
-clipboard. If the window is not running, the link is only printed.
+**`copy-link`** puts the address of that page (the service's *internal link*, which opens only
+for people who already have access) on the clipboard, as described under
+[The clipboard](#the-clipboard). If it cannot, the link is only printed.
 
 How the address is found:
 
@@ -167,9 +167,22 @@ How the address is found:
 | Google Drive | `operations/stat` on the mount's remote control, for the item's `ID`. The top of the remote needs no request. |
 | OneDrive | `operations/stat` for the item's `ID` (`DRIVE#ITEM`), then `GET /v1.0/drives/DRIVE/items/ITEM?$select=webUrl` on Microsoft Graph for the account's region, with the access token rclone keeps in its configuration. An expired token is not sent. |
 
-**`share`** creates a public link for the item and hands it to the running rclonefox window, which
-puts it on the clipboard. If the window is not running, the link is only printed (and shown in the
+**`share`** creates a public link for the item and puts it on the clipboard, as described under
+[The clipboard](#the-clipboard). If it cannot, the link is only printed (and shown in the
 notification).
+
+#### The clipboard
+
+A command that ends at once cannot keep a clipboard by itself, and the notification says "copied"
+only when the link is really there:
+
+- **On Wayland** (`WAYLAND_DISPLAY` is set), `wl-copy` from wl-clipboard copies it and stays
+  behind to hold it, then `wl-paste` reads it back. The running rclonefox window is not used: on
+  Wayland a program may set the clipboard only just after the user clicked or typed in one of its
+  own windows, and the menu entry was clicked in the file manager (KWin cancels such a copy without
+  an error). The text goes to `wl-copy` on its input, not on its command line. The Flatpak build
+  runs both programs on the host, and lets `wl-copy` live on after rclonefox ends.
+- **On X11**, the link is handed to the running rclonefox window (below), which owns a clipboard.
 
 - On Nextcloud and ownCloud, rclonefox asks the server (OCS share API) whether the item already
   has a view-only public link without a password. If it does, that link is reused and nothing is
@@ -240,7 +253,7 @@ The protocol is one message per connection:
 | What the client sends | What the window does |
 |---|---|
 | Nothing; it connects and disconnects | Shows and raises the main window. |
-| `copy:<text>` followed by a newline | Puts `<text>` on the clipboard. Used by `share`, `copy-link` and `share-options`, because a short-lived command cannot keep a clipboard. |
+| `copy:<text>` followed by a newline | Puts `<text>` on the clipboard. Used on X11 by `share`, `copy-link` and `share-options`, because a short-lived command cannot keep a clipboard (on Wayland they use `wl-copy`). |
 
 When `rclonefox` is started without an action it first tries to connect to this socket (waiting up
 to 0.3 s). If something answers, it disconnects and exits. If nothing answers, a stale socket file

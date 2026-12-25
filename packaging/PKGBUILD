@@ -14,7 +14,8 @@ depends=('rclone' 'python' 'python-pyqt6' 'qt6-svg' 'kio' 'fuse3' 'openssl')
 makedepends=('gcc')
 optdepends=('libnotify: notifications for actions started from a file manager'
             'python-nautilus: right-click menu and emblems in GNOME Files'
-            'openssh: SFTP accounts (checking which server answers)')
+            'openssh: SFTP accounts (checking which server answers)'
+            'wl-clipboard: links put on the clipboard from the file-manager menu on Wayland')
 options=('!debug')
 
 package() {

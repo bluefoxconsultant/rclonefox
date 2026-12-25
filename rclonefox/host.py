@@ -20,9 +20,15 @@ _WITH_ENV = 'while IFS= read -r line; do export "$line"; done; exec "$@" </dev/n
 _found = {}
 
 
-def argv(command):
-    """The command as it has to be started from here."""
-    return ["flatpak-spawn", "--host", "--watch-bus", *command] if IN_FLATPAK else list(command)
+def argv(command, watch_bus=True):
+    """The command as it has to be started from here.
+
+    In the sandbox the command is ended when rclonefox ends; watch_bus=False lets it live on
+    (wl-copy stays behind to hold the clipboard after a short-lived command has quit).
+    """
+    if not IN_FLATPAK:
+        return list(command)
+    return ["flatpak-spawn", "--host", *(["--watch-bus"] if watch_bus else []), *command]
 
 
 def _env_lines(extra_env):
@@ -35,7 +41,7 @@ def _env_lines(extra_env):
     return "\n".join(lines) + "\n"
 
 
-def run(command, *, extra_env=None, **kwargs):
+def run(command, *, extra_env=None, watch_bus=True, **kwargs):
     """subprocess.run on the host. extra_env adds variables for that one command.
 
     In the sandbox the variables travel through the command's input, not through
@@ -46,10 +52,10 @@ def run(command, *, extra_env=None, **kwargs):
         data = _env_lines(extra_env)
         kwargs.pop("stdin", None)
         kwargs["input"] = data if kwargs.get("text") else data.encode()
-        return subprocess.run(argv(["sh", "-c", _WITH_ENV, "sh", *command]), **kwargs)
+        return subprocess.run(argv(["sh", "-c", _WITH_ENV, "sh", *command], watch_bus), **kwargs)
     if extra_env:
         kwargs["env"] = {**os.environ, **{k: str(v) for k, v in extra_env.items()}}
-    return subprocess.run(argv(command), **kwargs)
+    return subprocess.run(argv(command, watch_bus), **kwargs)
 
 
 def popen(command, **kwargs):

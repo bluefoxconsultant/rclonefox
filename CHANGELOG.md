@@ -29,6 +29,13 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
   the Dolphin plugin and the GNOME Files extension build those entries from it. State written by an
   earlier version still gives the Nextcloud public link.
 
+### Fixed
+- On Wayland, links from the file-manager menu (**Copy internal link**, **Create public link…**)
+  were said to be copied but never reached the clipboard: KWin refuses the copy to a program the
+  user has not just clicked in, and the rclonefox window in the tray is one. They are now copied by
+  `wl-copy` (wl-clipboard), which needs no window, and read back before the notification says
+  "copied". Without wl-clipboard the link is shown, and no longer claimed to be copied.
+
 ## 0.7.0 – 2026-12-17
 
 First public release.

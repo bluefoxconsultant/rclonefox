@@ -13,6 +13,8 @@
 
 Optional: **OpenSSH** (`ssh-keygen`, `ssh-keyscan`) to add SFTP accounts; **openssl** to create
 Nextcloud public links; **libnotify** (`notify-send`) for notifications from file-manager actions;
+**wl-clipboard** (`wl-copy`, `wl-paste`) to put links on the clipboard from the file-manager menu
+on Wayland (for the Flatpak, installed on the computer itself);
 **g++, Qt 6 and KDE Frameworks 6 development files** to build the Dolphin plugins;
 **nautilus-python** for GNOME Files.
 

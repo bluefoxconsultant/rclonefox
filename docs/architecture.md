@@ -7,7 +7,8 @@ rclonefox is a PyQt6 application of about 7,000 lines of Python, plus two small 
 Dolphin and a Python extension for Nautilus. It needs Python 3.11 or newer and has no
 dependencies beyond PyQt6 (with QtSvg) and the programs it drives: `rclone` (1.68 or newer),
 `systemctl`, `journalctl`, `fusermount3` or `fusermount`, and optionally `ssh-keygen`,
-`ssh-keyscan`, `openssl` and `notify-send`. The Flatpak build also uses `flatpak-spawn`, `gdbus`
+`ssh-keyscan`, `openssl`, `notify-send`, and `wl-copy` and `wl-paste` for links on Wayland
+(`ctl.to_clipboard`). The Flatpak build also uses `flatpak-spawn`, `gdbus`
 (for the Background portal) and, on the host, `sh` and `find`.
 
 License: GPL-3.0-or-later. Copyright Blue Fox.
@@ -351,7 +352,7 @@ list.
 | Client | Sends | Server does |
 |---|---|---|
 | A second `rclonefox` without an action | Connects (300 ms timeout), disconnects, exits 0. | Shows and raises the window. |
-| `rclonefox share`, `copy-link`, `share-options` | `copy:<url>\n`, then closes. | Puts the text on the clipboard. |
+| `rclonefox share`, `copy-link`, `share-options`, on X11 | `copy:<url>\n`, then closes. | Puts the text on the clipboard. |
 
 The server reads when the client disconnects. An empty message means "show the window". The server
 is closed at the very start of shutdown.

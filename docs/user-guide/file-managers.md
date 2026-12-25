@@ -270,9 +270,10 @@ groups, is refused when you confirm, and its message is shown.
 
 ### Things to know
 
-- The link is put on the clipboard by the running rclonefox. If rclonefox is not running, the
-  link is still created and shown in the notification, but not copied (the **Share options…**
-  window copies it itself while it is open).
+- On Wayland the link is put on the clipboard by `wl-copy` (the wl-clipboard package); on X11, by
+  the running rclonefox. When that cannot be done, the link is still created and shown in the
+  notification, but not copied, and the notification does not say "copied" (the
+  **Share options…** window copies it itself while it is open).
 - The `openssl` program must be installed for Nextcloud: rclonefox uses it to read the account's
   stored password without exposing it on a command line.
 - In Thunar, which cannot tell one folder from another, the four entries are always offered:
