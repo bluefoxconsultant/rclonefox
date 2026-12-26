@@ -21,6 +21,9 @@ DEFAULTS = {
     "pause_on_metered": False,  # pause uploads while the network connection is metered
     "pause_on_battery": False,  # pause uploads while running on battery
     "check_conflicts": True,    # hold a queued file when the remote copy changed underneath it
+    "refresh_minutes": 5,       # read the folders in use again from the remote this often; 0 never
+    "sweep_hours": 6,           # read a whole mount again, while it is idle, this often; 0 never
+    "mount_refresh": {},        # mount name -> {"refresh_minutes", "sweep_hours"}: its own settings
     "endpoints": [],          # extra rc endpoints: {"name", "url", "unit", "mountpoint", "source"}
     "rules": [],              # {"mount": name or "*", "pattern": glob on the path, "action": "first" | "hold"}
     "pins": [],               # {"mount": name, "path": file or folder kept in the local cache}
@@ -82,7 +85,29 @@ def _repaired(cfg):
     cfg["poll_seconds"] = min(max(cfg["poll_seconds"], 1), 3600)
     cfg["stall_minutes"] = min(max(int(cfg["stall_minutes"]), 1), 240)
     cfg["scan_every_minutes"] = min(max(int(cfg["scan_every_minutes"]), 0), 1440)
+    cfg["refresh_minutes"] = _interval(cfg["refresh_minutes"], REFRESH_MINUTES_MAX)
+    cfg["sweep_hours"] = _interval(cfg["sweep_hours"], SWEEP_HOURS_MAX)
+    own = {}
+    for name, values in cfg["mount_refresh"].items():
+        if isinstance(name, str) and isinstance(values, dict):
+            kept = {key: _interval(values[key], top) for key, top in
+                    (("refresh_minutes", REFRESH_MINUTES_MAX), ("sweep_hours", SWEEP_HOURS_MAX))
+                    if _same_kind(values.get(key), 0)}
+            if kept:
+                own[name] = kept
+    cfg["mount_refresh"] = own
     return cfg
+
+
+REFRESH_MINUTES_MAX = 1440
+SWEEP_HOURS_MAX = 168
+
+
+def _interval(value, top):
+    try:
+        return min(max(int(value), 0), top)
+    except (ValueError, OverflowError):        # NaN or Infinity, which JSON from a hand edit can hold
+        return 0
 
 
 @contextlib.contextmanager

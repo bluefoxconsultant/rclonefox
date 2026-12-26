@@ -260,7 +260,7 @@ class Refresh(unittest.TestCase):
         with mock.patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": desktop}), \
                 mock.patch.object(ctl.rc, "call", self.rc_call), \
                 mock.patch.object(ctl, "notify", lambda text, quiet=False: said.append(text)), \
-                mock.patch.object(ctl, "_tell_file_managers", return_value=told) as tell:
+                mock.patch.object(ctl, "tell_file_managers", return_value=told) as tell:
             code = ctl.refresh({"Work": (self.mount, list(rels))})
         return code, said[0], tell
 
@@ -314,10 +314,10 @@ class Refresh(unittest.TestCase):
             seen.append(command)
             return types.SimpleNamespace(returncode=0)
         with mock.patch.object(ctl.host, "which", return_value="/usr/bin/gdbus"), mock.patch.object(ctl.host, "run", run):
-            self.assertTrue(ctl._tell_file_managers(["/home/a/My 'odd' folder"]))
+            self.assertTrue(ctl.tell_file_managers(["/home/a/My 'odd' folder"]))
         self.assertEqual(seen[0][-2:], ["org.kde.KDirNotify.FilesAdded", "'file:///home/a/My%20%27odd%27%20folder'"])
         with mock.patch.object(ctl.host, "which", return_value=None):
-            self.assertFalse(ctl._tell_file_managers(["/home/a"]))
+            self.assertFalse(ctl.tell_file_managers(["/home/a"]))
 
 
 def entry(path, size=10):

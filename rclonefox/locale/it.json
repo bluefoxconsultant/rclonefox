@@ -738,6 +738,19 @@
   "New: {0}. Gone: {1}.": "Nuovi: {0}. Spariti: {1}.",
   "Could not read again from the server: ": "Impossibile rileggere dal server: ",
   "\"{0}\" is no longer on the server.": "\"{0}\" non è più sul server.",
-  "Press F5 in the file manager to see the changes.": "Premi F5 nel file manager per vedere le modifiche."
+  "Press F5 in the file manager to see the changes.": "Premi F5 nel file manager per vedere le modifiche.",
+  "The top of the mount, the folders kept on this device and those of the files opened or transferred in the last 24 hours. A folder that changed on the server is shown again in the file manager.": "La radice del montaggio, le cartelle mantenute su questo dispositivo e quelle dei file aperti o trasferiti nelle ultime 24 ore. Una cartella cambiata sul server viene mostrata di nuovo nel gestore di file.",
+  "Every folder, one after the other, only while nothing waits to upload or moves on the mount: it stops when uploads start and goes on later. Not on Google Drive, OneDrive and Dropbox, which report their changes.": "Ogni cartella, una dopo l'altra, solo mentre sul montaggio niente attende di essere caricato né si muove: la lettura si ferma quando iniziano i caricamenti e riprende più tardi. Non su Google Drive, OneDrive e Dropbox, che segnalano i loro cambiamenti.",
+  "Folders in use, every:": "Cartelle in uso, ogni:",
+  "Intervals saved for {0}": "Intervalli salvati per {0}",
+  "Its own intervals for reading folders again from the server": "Intervalli propri per rileggere le cartelle dal server",
+  "Read each whole mount again, when it is idle, every:": "Rileggi ogni montaggio per intero, quando è inattivo, ogni:",
+  "Read the folders in use again every:": "Rileggi le cartelle in uso ogni:",
+  "Unticked, this mount follows the preferences.": "Senza spunta, questo montaggio segue le preferenze.",
+  "Whole mount, when it is idle, every:": "Montaggio intero, quando è inattivo, ogni:",
+  "h": "h",
+  "{0}: whole mount read again from the server, {1}. Changed: {2}.": "{0}: montaggio intero riletto dal server, {1}. Cambiate: {2}.",
+  "{0}: changes on the server in {1}": "{0}: cambiamenti sul server in {1}",
+  "File-manager menus brought up to date: {0}": "Menu dei gestori di file aggiornati: {0}"
  }
 }

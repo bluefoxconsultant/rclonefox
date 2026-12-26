@@ -301,7 +301,7 @@ plugins fall back to rclone's cache records.
 | File manager | Check |
 |---|---|
 | GNOME Files (Nautilus) | The nautilus-python package must be installed, or Nautilus ignores Python extensions. Restart Files with `nautilus -q`. Emblems are worked out when a folder is loaded; reload it (F5) to see them change. |
-| Thunar | Restart it with `thunar -q`. The entries are custom actions and show in every folder; outside a mount they only report that the item is not in an rclone mount. They keep the language rclonefox had when they were installed: remove and install them again after changing language. |
+| Thunar | Restart it with `thunar -q`. The entries are custom actions and show in every folder; outside a mount they only report that the item is not in an rclone mount. After an update or a change of language, rclonefox rewrites them when it starts (the status bar says so); restart Thunar then. |
 
 The Flatpak build has no file-manager integration.
 

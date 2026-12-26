@@ -167,7 +167,7 @@ def _entries(mount, folder):
         return set()
 
 
-def _tell_file_managers(paths):
+def tell_file_managers(paths):
     """Ask Dolphin (and every KDE program showing these folders) to list them again. True if asked.
 
     A mount gives no change events, so a file manager would keep showing the old listing.
@@ -232,7 +232,7 @@ def refresh(per_mount, quiet=False):
                 continue
             if error:
                 errors.append(f"{m.name}/{f}: {error}" if f else f"{m.name}: {error}")
-    told = _tell_file_managers(done) if done else False
+    told = tell_file_managers(done) if done else False
     texts = []
     if done:
         if len(done) == 1:

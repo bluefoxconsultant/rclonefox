@@ -20,6 +20,8 @@ mount; rclonefox talks to those services, shows what they are doing, and lets yo
 - **Free up local space**: removes cached copies only after the storage confirms it has each file.
 - **Always keep on this device**: chosen files and folders stay in the local cache.
 - **Check for files not uploaded**: looks through rclone's cache for anything left behind.
+- **Changes made elsewhere show up**: the folders in use are read again from the server every few
+  minutes, and each whole mount while it is idle; Dolphin is told what changed.
 - **Problems tab**: upload errors, stalled uploads and conflicting versions, with what to do.
 - **Add storage account**: an assistant for Nextcloud (sign-in in the browser, works with SSO and
   two-factor), OneDrive, Google Drive, Dropbox, pCloud, Box, Amazon S3, Backblaze B2, Cloudflare R2,

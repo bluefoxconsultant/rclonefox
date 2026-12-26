@@ -6,6 +6,7 @@ cannot be limited to certain folders, so they show everywhere; used outside a mo
 Nautilus gets a small Python extension with the same submenu as Dolphin, shown only inside mounts,
 plus the status emblems. It needs the nautilus-python package.
 """
+import filecmp
 import glob
 import os
 import shutil
@@ -80,18 +81,35 @@ def _write_thunar(tree, existed):
                   + ET.tostring(tree.getroot(), encoding="unicode") + "\n")
 
 
+def _thunar_command(launcher, action, many):
+    quoted = "'" + launcher.replace("'", "'\\''") + "'"
+    # %F: every selected item; %f: the action is offered for a single item only
+    return f"{quoted} {action} -- {'%F' if many else '%f'}"
+
+
+def thunar_stale(launcher):
+    """True when our actions are installed but not as this version, in this language, would write them."""
+    try:
+        root = ET.parse(THUNAR_FILE).getroot()
+    except (OSError, ET.ParseError):
+        return False
+    have = [(a.findtext("unique-id"), a.findtext("name"), a.findtext("command"))
+            for a in root.findall("action") if _ours(a)]
+    wanted = [(_ID + action, label, _thunar_command(launcher, action, many))
+              for action, label, _icon, many in THUNAR_ACTIONS]
+    return bool(have) and have != wanted
+
+
 def install_thunar(launcher):
     """Add (or refresh) the rclonefox actions, keeping every other custom action as it is."""
     tree, existed = _thunar_tree()
     root = tree.getroot()
     for old in [a for a in root.findall("action") if _ours(a)]:
         root.remove(old)
-    quoted = "'" + launcher.replace("'", "'\\''") + "'"
     for action, label, icon, many in THUNAR_ACTIONS:
         el = ET.SubElement(root, "action")
         fields = [("icon", icon), ("name", label), ("submenu", "rclonefox"), ("unique-id", _ID + action),
-                  # %F: every selected item; %f: the action is offered for a single item only
-                  ("command", f"{quoted} {action} -- {'%F' if many else '%f'}"),
+                  ("command", _thunar_command(launcher, action, many)),
                   ("description", "rclonefox: " + label), ("range", "*"), ("patterns", "*")]
         for tag, text in fields:
             ET.SubElement(el, tag).text = text
@@ -139,6 +157,30 @@ def install_nautilus():
     if not nautilus_python_present():
         note += (tr(" Nautilus only loads it once the nautilus-python package is installed (Arch: pacman -S python-nautilus)."))
     return note
+
+
+def nautilus_stale():
+    """True when the installed extension is a copy from another version of rclonefox."""
+    try:
+        return nautilus_installed() and not filecmp.cmp(_EXTENSION_SOURCE, NAUTILUS_FILE, shallow=False)
+    except OSError:
+        return False
+
+
+def refresh_installed(launcher):
+    """Bring the installed menus up to date after an update or a change of language. Returns what was redone.
+
+    Thunar keeps the action names it was given, and GNOME Files a copy of the extension: both would
+    stay as the version and the language that installed them. Nothing is added that was not there.
+    """
+    done = []
+    if thunar_stale(launcher):
+        install_thunar(launcher)
+        done.append("Thunar")
+    if nautilus_stale():
+        install_nautilus()
+        done.append("GNOME Files")
+    return done
 
 
 def remove_nautilus():

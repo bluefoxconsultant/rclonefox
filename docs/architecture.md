@@ -88,6 +88,7 @@ All modules are in `rclonefox/`.
 | `store.py` | The other persistent files: `Activity` (history), `Wanted` (remembered settings), `write_overlay_state` (state for file managers), and `read_errors` (per-file errors from the journal). |
 | `cachescan.py` | Reads rclone's cache records: the cache check (`scan`), confirmation against the remote (`check_on_remote`, which sorts cached copies into confirmed and no longer listed; `verify_on_remote` for the command line) and deletion of cached copies (`free_space`). |
 | `conflicts.py` | Detects queued uploads whose remote copy changed underneath them (`check`) and implements "Keep both". |
+| `autorefresh.py` | Reading folders again from the server by itself: which folders are in use (`folders_in_use`), and a `Tracker` per mount that remembers what each folder held, reads the folders in use (`in_use_pass`) and goes through the whole mount a step at a time (`sweep_step`), returning the folders that changed. No Qt. |
 | `pins.py` | "Always keep on this device": reads pinned files through the mount to cache them and keep them recently used. |
 | `mounts.py` | Writing, editing and removing mount units; `systemctl`; listing remotes; creating and testing remotes; obscuring and revealing passwords; SFTP host keys. |
 | `nextcloud.py` | Nextcloud Login Flow v2 with its redirect and host checks; an item's file id (WebDAV `PROPFIND`); shares through the OCS API: links, people and groups, their rights, password and expiry; the people search. |
@@ -192,6 +193,13 @@ GUI thread through the `task_done` signal. Exactly one of `result` and `error` i
 - Progress from a task goes through a signal, never directly to a widget: `progress` for a
   status-bar text, `job_progress` for the progress window of a long job.
 - Long loops check `self._stop_work` so that quitting does not wait for them.
+
+Reading folders again from the server (`_auto_refresh`, every minute) runs on a second pool,
+`_auto_pool`, of at most two threads: a whole-mount step lasts up to 45 s and must not hold up what
+the user asked for. One pass per mount at a time (`_auto_busy`); a tracker is used by that one task
+only. The task asks `_idle(name)` between folders, which reads `_last_busy` (set in
+`_on_snapshot` whenever the queue is not empty or something transfers), `_auto_paused` and
+`_stop_work`.
 
 Some dialogs start their own daemon `threading.Thread` and report back through a signal of the
 dialog (the Nextcloud sign-in, the wizard's connection test, measuring kept files). Emitting on a
