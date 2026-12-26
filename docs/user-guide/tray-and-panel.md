@@ -64,6 +64,8 @@ The panel is a small window with the essentials:
 - **Pause uploads** / **Resume uploads**: pauses every mount, or resumes them. Resuming gives each
   mount back the limit it had before the pause, not necessarily full speed. The button reads
   **Resume uploads** when every answering mount is paused.
+- **Upload now**, while files wait: [sends them at once](upload-queue.md#upload-everything-now)
+  and tells you when everything is on the server.
 - **Open rclonefox**: opens the full window.
 
 The panel closes when you click anywhere else or press Esc. It also opens from
@@ -92,7 +94,9 @@ Right-click the icon:
 | **Show window** | Opens the main window. |
 | **Compact panel** | Opens the compact panel. |
 | **Recently uploaded** | A submenu with the last ten uploaded files: name, time and mount. Click one to open its folder. "Nothing yet" when the history is empty. |
+| **Upload everything now** | Sends every file waiting its turn at once and tells you when all is on the server. See [Upload everything now](upload-queue.md#upload-everything-now). |
 | **Pause all uploads** | Pauses every mount (see [what "Paused" really is](upload-queue.md#what-paused-really-is)). |
+| **Pause all uploads for** | **1 hour**, **8 hours** or **24 hours**: uploads resume by themselves afterwards. See [Pause for a while](upload-queue.md#pause-for-a-while). |
 | **Resume all at full speed** | Removes the upload limit on every mount. Note the difference with the panel's **Resume uploads**, which restores earlier limits. |
 | **Preferences…** | Opens the preferences. |
 | **Quit** | Quits rclonefox. The mounts keep running. |

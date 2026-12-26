@@ -5,16 +5,16 @@ import os
 import threading
 from datetime import datetime
 
-from PyQt6.QtCore import QProcess, QSize, Qt, QUrl, pyqtSignal
+from PyQt6.QtCore import QProcess, QSize, Qt, QTime, QUrl, pyqtSignal
 from PyQt6.QtGui import QColor, QDesktopServices, QFontDatabase, QGuiApplication, QIcon, QPixmap
 from PyQt6.QtWidgets import (
     QCheckBox, QColorDialog, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QGridLayout, QGroupBox,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox,
-    QTabWidget, QTableWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QTabWidget, QTableWidget, QTimeEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
 from .i18n import tr
-from . import cachescan, config, ctl, filemanagers, host, i18n, mounts as mountlib, nextcloud
+from . import cachescan, config, ctl, filemanagers, host, i18n, mounts as mountlib, nextcloud, schedule
 from .icons import DEFAULT_COLOURS, IconSet, colour
 from .state import STATES
 from .util import human_size, plain, plural
@@ -234,6 +234,7 @@ class SettingsDialog(QDialog):
         gform.addRow(self.conflicts)
         gform.addRow(self.metered)
         gform.addRow(self.battery)
+        gform.addRow(self._schedule_box())
 
         icon_box = QWidget()
         iform = QFormLayout(icon_box)
@@ -411,7 +412,37 @@ class SettingsDialog(QDialog):
             QMessageBox.information(self, tr("Dolphin integration"), note)
         self._menu_state()
 
+    def _schedule_box(self):
+        sched = schedule.clean(self.cfg.get("upload_schedule"))
+        box = self.schedule = QGroupBox(tr("Limit uploads during set hours"), checkable=True)
+        box.setChecked(sched["on"])
+        box.setToolTip(tr("For example slower during the working day and full speed at night. A limit chosen by hand "
+                          "for a mount wins, and so does \"Unlimited\" chosen by hand until the period ends."))
+        self.sched_from, self.sched_to = (QTimeEdit(QTime.fromString(sched[k], "HH:mm"), displayFormat="HH:mm")
+                                          for k in ("from", "to"))
+        self.sched_rate = QLineEdit(sched["rate"], maximumWidth=90)
+        self.sched_rate.setToolTip(tr("For example 500k or 2.5M, in bytes a second"))
+        self.sched_weekdays = QCheckBox(tr("Monday to Friday only"))
+        self.sched_weekdays.setChecked(sched["weekdays"])
+        row = QHBoxLayout()
+        for widget in (QLabel(tr("From")), self.sched_from, QLabel(tr("to")), self.sched_to,
+                       QLabel(tr("at most")), self.sched_rate, QLabel(tr("per second, each mount"))):
+            row.addWidget(widget)
+        row.addStretch()
+        layout = QVBoxLayout(box)
+        layout.addLayout(row)
+        layout.addWidget(self.sched_weekdays)
+        return box
+
     def accept(self):
+        if self.schedule.isChecked():
+            if not schedule.valid_rate(self.sched_rate.text()):
+                warn(self, tr("Preferences"), tr("The upload limit for set hours should be a speed such as 500k or "
+                                                 "2.5M, of at least 1k."))
+                return
+            if self.sched_from.time() == self.sched_to.time():
+                warn(self, tr("Preferences"), tr("The set hours should start and end at different times."))
+                return
         if self.autostart.isChecked() != ctl.autostart_enabled():
             ctl.set_autostart(self.autostart.isChecked(), self.launcher)
         super().accept()
@@ -426,6 +457,10 @@ class SettingsDialog(QDialog):
         self.cfg["check_conflicts"] = self.conflicts.isChecked()
         self.cfg["refresh_minutes"] = self.refresh_every.value()
         self.cfg["sweep_hours"] = self.sweep_every.value()
+        self.cfg["upload_schedule"] = schedule.clean({
+            "on": self.schedule.isChecked(), "from": self.sched_from.time().toString("HH:mm"),
+            "to": self.sched_to.time().toString("HH:mm"), "rate": self.sched_rate.text().strip(),
+            "weekdays": self.sched_weekdays.isChecked()})
         self.cfg["tray"] = self._tray()
         return self.cfg
 

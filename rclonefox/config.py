@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 
+from . import schedule
 from .util import private_dir, write_private
 
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "rclonefox"
@@ -24,6 +25,8 @@ DEFAULTS = {
     "refresh_minutes": 5,       # read the folders in use again from the remote this often; 0 never
     "sweep_hours": 6,           # read a whole mount again, while it is idle, this often; 0 never
     "mount_refresh": {},        # mount name -> {"refresh_minutes", "sweep_hours"}: its own settings
+    "upload_schedule": dict(schedule.DEFAULT_SCHEDULE),     # an upload limit during set hours
+    "pause_until": {},          # a pause set for a while: {"until": time.time(), "mounts": [names it paused]}
     "endpoints": [],          # extra rc endpoints: {"name", "url", "unit", "mountpoint", "source"}
     "rules": [],              # {"mount": name or "*", "pattern": glob on the path, "action": "first" | "hold"}
     "pins": [],               # {"mount": name, "path": file or folder kept in the local cache}
@@ -96,6 +99,9 @@ def _repaired(cfg):
             if kept:
                 own[name] = kept
     cfg["mount_refresh"] = own
+    cfg["upload_schedule"] = schedule.clean(cfg["upload_schedule"])
+    if cfg["pause_until"] and schedule.timed_pause(cfg["pause_until"]) is None:
+        cfg["pause_until"] = {}
     return cfg
 
 

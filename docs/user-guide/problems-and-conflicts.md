@@ -238,3 +238,6 @@ Like any pause, this is a limit of 1 byte per second: an upload that was running
 start again from the beginning when resumed.
 
 If NetworkManager or UPower is not available, the corresponding option does nothing.
+
+The automatic pause wins over the [limit during set hours](upload-queue.md#slower-during-set-hours):
+when the pause ends during the period, the mounts go straight to that limit.

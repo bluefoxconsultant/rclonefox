@@ -2,6 +2,31 @@
 
 Notable changes in each release. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## 0.10.0 – 2026-12-26
+
+### Added
+- **Upload everything now**, in the tray menu, the Queue menu and the compact panel (Upload now):
+  files waiting their write-back delay leave at once, in the order they had; held files stay held.
+  A notification says when everything is on the server, so you know you can shut down. On GNOME,
+  while files upload, the desktop also warns before logging out (Plasma does not offer this to
+  applications yet).
+- **Pause for a while**: Pause all uploads for 1 hour, 8 hours or 24 hours, in the tray menu.
+  Uploads resume by themselves, each mount at the limit it had; the end time survives a restart of
+  rclonefox.
+- **Slower during set hours**: an upload limit for part of the day (Preferences > General), past
+  midnight if needed and on weekdays only if wanted. A limit chosen by hand wins, and so does
+  Unlimited chosen by hand until the period ends.
+- **A folder opened in Dolphin is read again from the server at once**, so a file added on the
+  website shows as soon as you look, without waiting for the next pass.
+- The header of a mount says when its folders were last read again from the server.
+
+### Changed
+- The folders in use now also notice a file changed in place under the same name (its size or
+  modification time), not only items added, deleted or renamed.
+- On a mount with more than 20,000 folders, each whole-mount pass goes on from where the last one
+  had no more room, instead of reading the same first 20,000 every time.
+- The README gives the install commands of the Blue Fox package repository for each distribution.
+
 ## 0.9.0 – 2026-12-26
 
 ### Added

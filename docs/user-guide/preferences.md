@@ -26,8 +26,10 @@ copy in `~/.var/app/io.github.bluefoxconsultant.rclonefox/config/rclonefox/confi
 | **Hold a file when the copy on the remote changed while it waited to upload** | On | [Conflict detection](problems-and-conflicts.md#upload-conflicts). Off: files are uploaded without comparing them with the remote first. |
 | **Pause uploads on a metered network connection** | Off | [Automatic pause](problems-and-conflicts.md#automatic-pause) while NetworkManager reports the connection as metered. |
 | **Pause uploads while on battery** | Off | Automatic pause while the computer runs on battery. |
+| **Limit uploads during set hours** | Off | A speed limit [during set hours](upload-queue.md#slower-during-set-hours): from, to, the limit for each mount, and **Monday to Friday only**. |
 
-Why keep rclonefox running: priority rules, conflict detection, the automatic pause, keeping files
+Why keep rclonefox running: priority rules, conflict detection, the automatic pause, the limit
+during set hours, the end of a pause for a while, keeping files
 on the device, reading folders again from the server and the restoring of queue settings after a
 mount restart only work while it runs.
 Turning on **Start rclonefox in the tray when I log in** takes care of that.
@@ -41,20 +43,28 @@ website or on another computer may not show, and a file manager already showing 
 never told. **Refresh folder** in the file-manager menu does it by hand; rclonefox also does it by
 itself, in two ways:
 
+- **A folder you open in Dolphin**, at once: Dolphin announces each folder it opens, and rclonefox
+  reads it again from the server right away (not again within 20 seconds). This follows the first
+  interval: set to **Never**, it is off too.
 - **The folders in use**, at the first interval: the top of each mount, the folders [kept on this
   device](cache-and-space.md#always-keep-on-this-device), and the folders of the files opened or
   transferred in the last 24 hours (at most 30). Few folders, read often.
 - **The whole mount**, at the second interval: every folder, one after the other at a gentle pace
   (a few a second), and only while the mount is idle: nothing has been due to upload or moved for
   three minutes (held files, and files waiting to try again later, do not count). It stops as soon
-  as uploads start and goes on later from where it was. It reads at most 20,000 folders per mount,
-  nearest the top first. The time of the last pass is kept, so restarting rclonefox does not bring
+  as uploads start and goes on later from where it was. One pass reads at most 20,000 folders,
+  nearest the top first; on a bigger mount the next pass goes on from where this one had no more
+  room, and once all is read the following one starts again at the top. The time of the last pass is kept, so restarting rclonefox does not bring
   the next one sooner. The status bar says when it is done, for example "Work: whole mount read
   again from the server, 1,250 folders. Changed: 3.".
 
-A folder whose list of items changed since it was last read (an item added, deleted or renamed)
-is announced to the file managers: Dolphin shows the new listing at once. A file changed in place
-under the same name is not noticed this way; Refresh folder, or opening the file, shows it. Neither runs while uploads are [paused automatically](problems-and-conflicts.md#automatic-pause)
+A folder whose content changed since it was last read is announced to the file managers: Dolphin
+shows the new listing at once. For a folder opened in Dolphin and the folders in use, a change is
+an item added, deleted or renamed, or a file changed in place (its size or modification time). The
+whole-mount pass compares the names only, which spares a lookup for each file: a file changed in
+place shows there once its folder is in use, or with Refresh folder. The header of a mount says
+when its folders were last read, for example "Read again from the server: folders in use 3 min
+ago, whole mount 2 h 05 min ago". None of this runs while uploads are [paused automatically](problems-and-conflicts.md#automatic-pause)
 on a metered connection or on battery. Google Drive, OneDrive and Dropbox tell rclone what changed
 on them: their folders in use are only compared, without asking the server, and they get no
 whole-mount pass. On storage billed for each listing (Amazon S3 and other S3-compatible storage,

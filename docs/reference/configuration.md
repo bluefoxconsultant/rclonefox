@@ -36,6 +36,8 @@ A missing file, or a missing key, means the default.
 | `refresh_minutes` | integer | `5` | Read the folders in use again from the server this often. `0` turns it off. Limited to 0–1440. See [Reading folders again](../user-guide/preferences.md#reading-folders-again-from-the-server). |
 | `sweep_hours` | integer | `6` | Read every folder of each mount again, while the mount is idle, this often. `0` turns it off. Limited to 0–168. Not applied to storage billed per request (S3, B2, Google Cloud Storage, Azure Blob, Swift): only a mount's own `sweep_hours` in `mount_refresh` turns it on there. When each mount's last pass ended is kept in `~/.local/share/rclonefox/whole-mount-passes.json`. |
 | `mount_refresh` | object | `{}` | A mount's own intervals: mount name → `{"refresh_minutes": …, "sweep_hours": …}`. A key left out follows the setting above. |
+| `upload_schedule` | object | see below | A speed limit during set hours: `{"on": false, "from": "08:00", "to": "18:00", "rate": "1M", "weekdays": false}`. `from` and `to` are times of day (`to` before `from` runs past midnight); `rate` is an rclone limit of at least 1k (`500k`, `2.5M`); `weekdays` keeps only the periods that start Monday to Friday. See [Slower during set hours](../user-guide/upload-queue.md#slower-during-set-hours). |
+| `pause_until` | object | `{}` | Written by **Pause all uploads for** in the tray menu: `{"until": <Unix time>, "mounts": [names it paused]}`. Emptied when the pause ends; the Preferences dialog leaves it alone. |
 | `endpoints` | list of objects | `[]` | Remote-control servers that are not found from systemd units. See [Endpoints](#endpoints). |
 | `rules` | list of objects | `[]` | Priority rules. See [Rules](#rules). |
 | `pins` | list of objects | `[]` | Files and folders marked "always keep on this device". See [Pins](#pins). |
@@ -178,6 +180,9 @@ kept and written back unchanged.
 - `poll_seconds`, `stall_minutes`, `scan_every_minutes`, `refresh_minutes` and `sweep_hours` are
   brought into their ranges (the last two, and those in `mount_refresh`, to 0 when not a number).
   In `mount_refresh`, entries that are not objects and keys that are not numbers are dropped.
+- In `upload_schedule`, each key that is missing or unusable (a time that is not one, a `rate`
+  rclone would not take or below 1k) gets its default back. A `pause_until` without a number
+  `until` and a list `mounts` is emptied.
 - An older `tray.show_count: false` is converted to `tray.badge: "none"`.
 
 A file that cannot be read or is not valid JSON is ignored as a whole (a line saying so is

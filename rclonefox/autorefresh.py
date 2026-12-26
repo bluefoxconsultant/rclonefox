@@ -9,15 +9,18 @@ added on the website or on another computer can stay out of sight.
 Two passes, each with its own interval (preferences, or a mount's own settings):
 
 - folders in use: the top of the mount, the folders kept on this device, and the folders of files
-  opened or transferred lately. Few folders, read again often.
+  opened or transferred lately. Few folders, read again often. A folder Dolphin opens is read again
+  right away (Dolphin says so on D-Bus).
 - the whole mount, one folder after the other at a gentle pace, and only while the mount is idle
   (nothing due to upload or moving): it stops as soon as uploads start and goes on later from where
   it was. Not on Google Drive, OneDrive and Dropbox, which tell rclone what changed on them, and on
   storage billed per request (S3 and the like) only when the mount has its own interval for it.
+  A pass reads at most MAX_FOLDERS folders; on a bigger mount the next pass goes on from there.
 
-A folder whose list of names differs from the last time it was read is announced to the file
-managers (Dolphin lists it again by itself), so added, deleted and renamed items show without F5.
-A file changed in place under the same name is not noticed.
+A folder whose content differs from the last time it was read is announced to the file managers
+(Dolphin lists it again by itself), so added, deleted and renamed items show without F5. In the
+folders in use, a file changed in place counts too (its size or modification time); the whole-mount
+pass compares names only, which costs no file-by-file lookups.
 """
 import collections
 import json
@@ -33,6 +36,8 @@ from .util import private_dir, write_private
 IN_USE_HOURS = 24        # a file opened or transferred this recently makes its folder one "in use"
 IN_USE_LIMIT = 30        # at most this many recent folders, and this many kept items, per mount
 MAX_FOLDERS = 20000      # a whole-mount pass reads at most this many folders, nearest the top first
+KNOWN_MAX = 50000        # folders whose content is remembered, to tell what changed (memory)
+OPENED_AGAIN = 20        # seconds: a folder opened again this soon is not read again
 SWEEP_PAUSE = 0.2        # seconds between two folders of a whole-mount pass
 STEP_SECONDS = 45        # one step of a whole-mount pass; the next one goes on from there
 IDLE_SECONDS = 180       # a mount is idle once nothing has been due to upload or moved for this long
@@ -120,9 +125,10 @@ class Tracker:
         self.mount = mount
         self.notices = backend in CHANGE_NOTICE     # rclone already keeps these listings up to date
         self.per_request = backend in PER_REQUEST
-        self.known = {}                 # folder -> (hash of its names, names of the folders in it)
+        self.known = {}                 # folder -> (hash of its content, names of its folders, with sizes and times)
         self.not_folders = set()        # kept items that are files: not asked again
         self.pending = collections.deque()
+        self.beyond = collections.deque()   # folders a pass had no room for: where the next one starts
         self.sweep_started = None       # time.time() of the pass under way, or None
         self.sweep_done = sweep_done    # time.time() the last whole-mount pass ended
         self.sweep_ok = True            # False when the last pass could not even read the top of the mount
@@ -135,22 +141,32 @@ class Tracker:
     def _path(self, rel):
         return os.path.join(self.mount.mountpoint, rel) if rel else self.mount.mountpoint
 
-    def _list(self, rel):
-        """(what the folder holds, sub-folders) as the mount shows it now; None if not a folder."""
+    def _list(self, rel, detail=False):
+        """(what the folder holds, sub-folders) as the mount shows it now; None if not a folder.
+
+        With detail, each file's size and modification time count too, so that a file changed in
+        place shows: one lookup per file, which the mount answers from what it has already listed.
+        """
         names, subs = [], []
         try:
             with os.scandir(self._path(rel)) as it:
                 for entry in it:
-                    names.append(entry.name)
                     try:
-                        if entry.is_dir(follow_symlinks=False):
-                            subs.append(entry.name)
+                        folder = entry.is_dir(follow_symlinks=False)
+                        if folder or not detail:
+                            names.append(entry.name)
+                        else:
+                            st = entry.stat(follow_symlinks=False)
+                            names.append(f"{entry.name}\0{st.st_size}\0{st.st_mtime_ns}")
                     except OSError:
-                        pass
+                        names.append(entry.name)
+                        continue
+                    if folder:
+                        subs.append(entry.name)
         except (NotADirectoryError, FileNotFoundError):
             return None
-        # a hash of the names: 20,000 folders of names would take a lot of memory for nothing
-        return (hash(tuple(sorted(names))), frozenset(subs)), sorted(posixpath.join(rel, s) for s in subs)
+        # a hash of the content: tens of thousands of folders of names would take a lot of memory for nothing
+        return (hash(tuple(sorted(names))), frozenset(subs), detail), sorted(posixpath.join(rel, s) for s in subs)
 
     def _refresh(self, rel):
         """Have the mount read the folder from the remote. None, or rclone's reason it could not."""
@@ -165,19 +181,25 @@ class Tracker:
         for folder in [f for f in self.known if f == rel or f.startswith(prefix)]:
             del self.known[folder]
 
-    def visit(self, rel, baseline=False):
+    def visit(self, rel, baseline=False, detail=None):
         """Read one folder again. Returns (changed, sub-folders).
 
         changed is True when the folder was read before (or, with baseline, listed just now from what
-        the mount had) and its names differ. A folder gone from the remote is forgotten, with all
-        below it; its parent shows the change. RcError when rclone does not answer.
+        the mount had) and its content differs. detail: compare sizes and times too (None: as the
+        last time). A folder gone from the remote is forgotten, with all below it; its parent shows
+        the change. RcError when rclone does not answer.
         """
         if rel in self.not_folders:
             return False, []
         before = self.known.get(rel)
-        if before is None and baseline and not self.notices and len(self.known) < MAX_FOLDERS:
+        if detail is None:
+            detail = bool(before and before[2])
+        # with baseline, what the mount shows before reading again is the point of comparison, unless the
+        # last reading already gives one of the same kind
+        if baseline and not self.notices and (before is None or before[2] != detail) \
+                and (rel in self.known or len(self.known) < KNOWN_MAX):
             try:
-                listed = self._list(rel)
+                listed = self._list(rel, detail)
             except OSError:
                 listed = None
             before = listed[0] if listed else None
@@ -189,7 +211,7 @@ class Tracker:
                 self.not_folders.add(rel)   # rclone's answer for a file
             return False, []
         try:
-            listed = self._list(rel)
+            listed = self._list(rel, detail)
         except OSError:
             return False, []            # unreadable here (no permission...): left as it was
         if listed is None:
@@ -198,30 +220,33 @@ class Tracker:
         state, subs = listed
         for name in (before[1] if before else frozenset()) - state[1]:
             self._forget(posixpath.join(rel, name))     # a folder gone from here, and all below it
-        if rel in self.known or len(self.known) < MAX_FOLDERS:
+        if rel in self.known or len(self.known) < KNOWN_MAX:
             self.known[rel] = state
-        return before is not None and before[0] != state[0], subs
+        # read with and without sizes the last time and this time: not comparable, only noted
+        return before is not None and before[2] == state[2] and before[0] != state[0], subs
 
     # -- the two passes --------------------------------------------------
-    def in_use_pass(self, folders, stop=lambda: False):
+    def in_use_pass(self, folders, stop=lambda: False, timed=True):
         """Read the folders in use again. Returns the full paths of those that changed.
 
         A folder rclone does not read (a timeout on a huge folder) is passed over; several in a row
-        end the pass.
+        end the pass. timed=False for folders read out of turn (one Dolphin just opened): the next
+        pass comes at its usual time.
         """
         changed, failures = [], 0
         for rel in folders:
             if stop() or failures >= FAILURES:
                 break
             try:
-                differs, _subs = self.visit(rel, baseline=True)
+                differs, _subs = self.visit(rel, baseline=True, detail=True)
             except rc.RcError:
                 failures += 1
                 continue
             failures = 0
             if differs:
                 changed.append(self._path(rel))
-        self.last_in_use = time.time()
+        if timed:
+            self.last_in_use = time.time()
         return changed
 
     def sweep_step(self, stop=lambda: False, seconds=STEP_SECONDS, pause=SWEEP_PAUSE):
@@ -231,7 +256,8 @@ class Tracker:
         """
         if self.sweep_started is None:
             self.sweep_started, self.sweep_read, self.sweep_changed, self.sweep_ok = time.time(), 0, 0, True
-            self.pending = collections.deque([""])
+            # a mount too big for one pass: this one starts where the last one had no more room
+            self.pending, self.beyond = (self.beyond or collections.deque([""])), collections.deque()
             self._retried = set()
         changed, failures = [], 0
         until = time.monotonic() + seconds
@@ -257,8 +283,9 @@ class Tracker:
             if differs:
                 changed.append(self._path(rel))
                 self.sweep_changed += 1
-            room = MAX_FOLDERS - self.sweep_read - len(self.pending)
-            self.pending.extend(subs[:max(room, 0)])
+            room = max(MAX_FOLDERS - self.sweep_read - len(self.pending), 0)
+            self.pending.extend(subs[:room])
+            self.beyond.extend(subs[room:][:max(MAX_FOLDERS - len(self.beyond), 0)])
             if self.pending and pause:
                 time.sleep(pause)
         if not self.pending:

@@ -5,7 +5,7 @@
 | OneDrive | rclonefox |
 |---|---|
 | Tray icon with sync state | Yes: uploading, synced, paused, errors, stalled, offline |
-| Pause syncing, bandwidth limit | Yes (pause is a 1 B/s limit) |
+| Pause syncing, bandwidth limit | Yes (pause is a 1 B/s limit), also for 1, 8 or 24 hours |
 | Free up space | Yes, with confirmation against the remote |
 | Always keep on this device | Yes, as far as rclone allows (see the user guide) |
 | Status icons on files | Yes, Dolphin plugin |
@@ -18,7 +18,7 @@
 | View online, copy link | Yes: Nextcloud, Google Drive, OneDrive |
 | Manage access | Yes, for Nextcloud: password, expiry, edit rights, people and groups |
 | Storage quota | Yes |
-| Pause on metered network or battery | Yes |
+| Pause on metered network or battery | Yes, and a slower limit during set hours |
 
 ## Done
 
@@ -28,7 +28,9 @@ Problems tab; settings that survive mount restarts; "keep on this device"; downl
 remote storage figures; conflict detection with "keep both"; automatic pause on metered networks
 and battery; Nextcloud share links and share options; opening items on the service's website and
 copying their internal link (Nextcloud, Google Drive, OneDrive); public links through rclone;
-reading folders again from the server, by hand and by itself (folders in use, whole mount when idle); the storage account assistant (Nextcloud, browser sign-in
+reading folders again from the server, by hand and by itself (a folder opened in Dolphin at once,
+folders in use, whole mount when idle); a pause for a while and a limit during set hours; "Upload
+everything now" with a notice once all is on the server; the storage account assistant (Nextcloud, browser sign-in
 services, S3 family, SFTP, WebDAV, SMB, FTP); seven languages; the compact tray panel; an Arch
 package; a Flatpak build; unit tests and CI.
 
@@ -49,9 +51,13 @@ package; a Flatpak build; unit tests and CI.
 6. **More services in the assistant**: Mega, Proton Drive, and rclone's encryption layer (crypt).
 7. **Queue actions from file managers are not remembered** across a mount restart, unlike the same
    actions in the window.
-8. **Packaging**: an AUR entry, and packages for Debian/Ubuntu and Fedora.
+8. **Packaging**: an AUR entry. Arch, Debian, Ubuntu and Fedora packages are in the Blue Fox
+   package repository (see the README).
 9. **File-manager integration for the Flatpak**, which would need a small helper installed on the
    host.
+10. **A warning before logging out on KDE Plasma** while files upload. GNOME shows one; Plasma's
+    portal does not act on the request yet (KDE bug 496282), and a systemd lock would leave a black
+    screen at shutdown there (KDE bug 469801).
 
 ## Authentik and Nextcloud
 

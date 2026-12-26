@@ -43,19 +43,19 @@
   <screenshots>
     <screenshot type="default">
       <caption>The upload queue of a mount, with what is uploading now</caption>
-      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.9.0/docs/screenshots/main-window.png</image>
+      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.10.0/docs/screenshots/main-window.png</image>
     </screenshot>
     <screenshot>
       <caption>Adding a storage account</caption>
-      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.9.0/docs/screenshots/wizard-services.png</image>
+      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.10.0/docs/screenshots/wizard-services.png</image>
     </screenshot>
     <screenshot>
       <caption>One mount: what is uploading, what is waiting, and the controls to reorder it</caption>
-      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.9.0/docs/screenshots/queue.png</image>
+      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.10.0/docs/screenshots/queue.png</image>
     </screenshot>
     <screenshot>
       <caption>The compact panel that opens from the tray icon</caption>
-      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.9.0/docs/screenshots/compact-panel.png</image>
+      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.10.0/docs/screenshots/compact-panel.png</image>
     </screenshot>
   </screenshots>
   <branding>
@@ -88,6 +88,18 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.10.0" date="2026-12-26">
+      <description>
+        <p>Upload everything now, pauses for a while, and a slower limit during set hours.</p>
+        <ul>
+          <li>Upload everything now sends what waits its turn at once and says when all is on the server</li>
+          <li>Pause all uploads for 1, 8 or 24 hours; uploads resume by themselves</li>
+          <li>An upload limit during set hours, past midnight and on weekdays only if wanted</li>
+          <li>A folder opened in Dolphin is read again from the server at once</li>
+          <li>Files changed in place on the server are noticed in the folders in use</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.9.0" date="2026-12-26">
       <description>
         <p>Changes made elsewhere show up by themselves.</p>

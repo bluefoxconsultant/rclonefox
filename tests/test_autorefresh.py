@@ -93,10 +93,10 @@ class Tracking(unittest.TestCase):
     def test_an_unreadable_folder_does_not_end_the_pass(self):
         t = autorefresh.Tracker(self.mount, "webdav")
         real = t._list
-        def listing(rel):
+        def listing(rel, detail=False):
             if rel == "Docs":
                 raise PermissionError(13, "Permission denied")
-            return real(rel)
+            return real(rel, detail)
         with mock.patch.object(t, "_list", listing):
             changed, done = t.sweep_step(pause=0)
         self.assertTrue(done)
@@ -192,6 +192,51 @@ class Tracking(unittest.TestCase):
         self.assertTrue(done)
         self.assertLessEqual(len(self.calls), 5)
         self.assertLessEqual(len(t.known), 5)
+        self.assertEqual(len(t.beyond), 5)          # what had no room: the next pass starts there
+
+    def test_a_mount_too_big_for_one_pass_is_read_over_the_next_ones(self):
+        for i in range(10):
+            os.makedirs(self.path(f"Many/{i:02d}"))
+        t = autorefresh.Tracker(self.mount, "webdav")
+        read = []
+        with mock.patch.object(autorefresh, "MAX_FOLDERS", 8):
+            for _ in range(3):
+                del self.calls[:]
+                _, done = t.sweep_step(pause=0)
+                self.assertTrue(done)
+                read.append([c.get("dir", "") for c in self.calls])
+        everything = {"", "Docs", "Docs/Deep", "Photos", "Many"} | {f"Many/{i:02d}" for i in range(10)}
+        self.assertEqual(set(read[0]) | set(read[1]), everything)
+        self.assertNotIn("", read[1])               # the second pass goes on where the first stopped
+        self.assertEqual(read[2][0], "")            # and once all is read, the next starts at the top again
+
+    def test_a_file_changed_in_place_shows_in_the_folders_in_use(self):
+        t = autorefresh.Tracker(self.mount, "webdav")
+        t.in_use_pass(["", "Docs"])
+        def rewrite():
+            with open(self.path("Docs/a.txt"), "w") as f:
+                f.write("new content, same name")
+        self.server["Docs"] = rewrite
+        self.assertEqual(t.in_use_pass(["", "Docs"]), [self.path("Docs")])
+
+    def test_the_whole_pass_compares_names_only(self):
+        t = autorefresh.Tracker(self.mount, "webdav")
+        t.sweep_step(pause=0)
+        self.server["Docs"] = lambda: open(self.path("Docs/a.txt"), "w").write("changed")
+        changed, _done = t.sweep_step(pause=0)
+        self.assertEqual(changed, [])
+
+    def test_a_folder_known_by_its_names_is_compared_in_full_once_in_use(self):
+        t = autorefresh.Tracker(self.mount, "webdav")
+        t.sweep_step(pause=0)                       # Docs known by its names only
+        self.server["Docs"] = lambda: open(self.path("Docs/a.txt"), "w").write("changed")
+        self.assertEqual(t.in_use_pass(["Docs"]), [self.path("Docs")])
+
+    def test_a_folder_read_out_of_turn_leaves_the_next_pass_on_time(self):
+        t = autorefresh.Tracker(self.mount, "webdav")
+        t.in_use_pass(["Docs"], timed=False)
+        self.assertIsNone(t.last_in_use)
+        self.assertTrue(t.in_use_due(5))
 
 
 class InUse(unittest.TestCase):
