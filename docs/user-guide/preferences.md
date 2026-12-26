@@ -21,13 +21,46 @@ copy in `~/.var/app/io.github.bluefoxconsultant.rclonefox/config/rclonefox/confi
 | **Warn when uploads stall for:** | 5 min | How long files may wait with nothing moving before a mount is shown as Stalled and you are notified. From 1 to 240 minutes. See [Stalled](problems-and-conflicts.md#stalled). |
 | **Check each cache for files not uploaded when rclonefox starts** | On | Runs the [cache check](cache-and-space.md#check-for-files-not-uploaded) once for each mount when rclonefox starts. |
 | **Repeat the cache check every:** | 30 min | Runs the cache check on all mounts at this interval. From 1 to 1,440 minutes; set it to 0 for **Never**. |
+| **Read the folders in use again every:** | 5 min | Reads the [folders in use](#reading-folders-again-from-the-server) again from the server at this interval. From 1 to 1,440 minutes; 0 is **Never**. |
+| **Read each whole mount again, when it is idle, every:** | 6 h | Goes through [every folder of each mount](#reading-folders-again-from-the-server), only while the mount is idle. From 1 to 168 hours; 0 is **Never**. |
 | **Hold a file when the copy on the remote changed while it waited to upload** | On | [Conflict detection](problems-and-conflicts.md#upload-conflicts). Off: files are uploaded without comparing them with the remote first. |
 | **Pause uploads on a metered network connection** | Off | [Automatic pause](problems-and-conflicts.md#automatic-pause) while NetworkManager reports the connection as metered. |
 | **Pause uploads while on battery** | Off | Automatic pause while the computer runs on battery. |
 
 Why keep rclonefox running: priority rules, conflict detection, the automatic pause, keeping files
-on the device and the restoring of queue settings after a mount restart only work while it runs.
+on the device, reading folders again from the server and the restoring of queue settings after a
+mount restart only work while it runs.
 Turning on **Start rclonefox in the tray when I log in** takes care of that.
+
+### Reading folders again from the server
+
+A mount keeps the list of what a folder holds for a while (its `--dir-cache-time`) and reads it
+again only when something opens the folder after that. Nextcloud and other WebDAV servers, S3,
+SFTP and most other services do not tell rclone what changed on them, so a file added on the
+website or on another computer may not show, and a file manager already showing the folder is
+never told. **Refresh folder** in the file-manager menu does it by hand; rclonefox also does it by
+itself, in two ways:
+
+- **The folders in use**, at the first interval: the top of each mount, the folders [kept on this
+  device](cache-and-space.md#always-keep-on-this-device), and the folders of the files opened or
+  transferred in the last 24 hours (at most 30). Few folders, read often.
+- **The whole mount**, at the second interval: every folder, one after the other at a gentle pace
+  (a few a second), and only while the mount is idle: nothing has been due to upload or moved for
+  three minutes (held files, and files waiting to try again later, do not count). It stops as soon
+  as uploads start and goes on later from where it was. It reads at most 20,000 folders per mount,
+  nearest the top first. The time of the last pass is kept, so restarting rclonefox does not bring
+  the next one sooner. The status bar says when it is done, for example "Work: whole mount read
+  again from the server, 1,250 folders. Changed: 3.".
+
+A folder whose list of items changed since it was last read (an item added, deleted or renamed)
+is announced to the file managers: Dolphin shows the new listing at once. A file changed in place
+under the same name is not noticed this way; Refresh folder, or opening the file, shows it. Neither runs while uploads are [paused automatically](problems-and-conflicts.md#automatic-pause)
+on a metered connection or on battery. Google Drive, OneDrive and Dropbox tell rclone what changed
+on them: their folders in use are only compared, without asking the server, and they get no
+whole-mount pass. On storage billed for each listing (Amazon S3 and other S3-compatible storage,
+Backblaze B2, Google Cloud Storage, Azure Blob, Swift) the whole-mount pass runs only when the
+mount has its own interval for it. A folder rclone does not manage to read (a time-out on a very
+large folder) is passed over and tried again next time. Each mount can have its own intervals in [Mount options](accounts.md#mount-options).
 
 **Start at login in the Flatpak build.** A Flatpak program cannot write into the desktop's
 autostart folder. When you tick the box and press **OK**, rclonefox asks the desktop to start it

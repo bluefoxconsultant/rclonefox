@@ -87,8 +87,8 @@ Press **Install** next to Thunar. rclonefox adds its entries to Thunar's *custom
 - Thunar cannot limit custom actions to certain folders, so **the entries show in every folder**.
   Used outside a mount they do nothing except say "That is not inside an rclone mount."
 - There are no status emblems in Thunar.
-- The entries keep the language they were installed in. After changing rclonefox's language,
-  press **Remove** and **Install** again.
+- After an update of rclonefox or a change of its language, rclonefox rewrites the entries when it
+  starts, and the status bar says so. Restart Thunar to see them.
 - The entries of the storage service (website, internal link, public link, share options) name
   the services they work with and are offered for a single item. On a mount whose service does
   not offer one, it only says so. See [Actions of the storage service](#actions-of-the-storage-service).
@@ -103,6 +103,8 @@ Press **Install** next to GNOME Files. rclonefox copies a Python extension to
 - The extension needs the **nautilus-python** package (on Arch: `python-nautilus`). Without it
   Nautilus ignores Python extensions; rclonefox tells you when the package seems to be missing.
 - **Restart Files** to load it: `nautilus -q`, then open it again.
+- After an update of rclonefox, the extension is copied again when rclonefox starts (the status
+  bar says so). Restart Files to load the new one.
 - The **rclonefox** submenu shows only inside mounts, for the selected items or, with a
   right-click on the empty part of a folder, for that folder.
 - The emblems are the same as in Dolphin and follow the same rules, but they are worked out when
@@ -135,6 +137,8 @@ Notes:
   from inside it. Dolphin shows the new listing at once; in GNOME Files and Thunar, press F5
   afterwards (the notification reminds you). It says what changed, for example "\"Docs\" read
   again from the server. New: 2. Gone: 1.", and says so when a folder was deleted on the server.
+  rclonefox also reads folders again by itself while it runs: see
+  [Reading folders again from the server](preferences.md#reading-folders-again-from-the-server).
 - **Free up space** from a file manager works while the mount runs. Files rclone has open, files
   waiting to upload and files kept on the device (inside a kept folder) are skipped. The
   notification says what was freed and what was kept, for example "Freed 1.2 GiB from 85 files.

@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import (
 )
 
 from .i18n import tr
-from . import cachescan, ctl, filemanagers, host, i18n, mounts as mountlib, nextcloud
+from . import cachescan, config, ctl, filemanagers, host, i18n, mounts as mountlib, nextcloud
 from .icons import DEFAULT_COLOURS, IconSet, colour
 from .state import STATES
 from .util import human_size, plain, plural
@@ -25,6 +25,19 @@ def warn(parent, title, text):
     box = QMessageBox(QMessageBox.Icon.Warning, title, str(text), QMessageBox.StandardButton.Ok, parent)
     box.setTextFormat(Qt.TextFormat.PlainText)
     box.exec()
+
+
+def interval_box(value, unit, maximum):
+    """A spin box for "every N minutes/hours" where 0 means never."""
+    box = QSpinBox(minimum=0, maximum=maximum, value=int(value), suffix=" " + unit)
+    box.setSpecialValueText(tr("Never"))
+    return box
+
+
+REFRESH_TIP = tr("The top of the mount, the folders kept on this device and those of the files opened or transferred "
+                 "in the last 24 hours. A folder that changed on the server is shown again in the file manager.")
+SWEEP_TIP = tr("Every folder, one after the other, only while nothing waits to upload or moves on the mount: it stops "
+               "when uploads start and goes on later. Not on Google Drive, OneDrive and Dropbox, which report their changes.")
 
 
 def _buttons(dialog, ok_text=None):
@@ -39,7 +52,7 @@ def _buttons(dialog, ok_text=None):
 class MountDialog(QDialog):
     """Create a mount service for a remote, or edit the options of an existing one."""
 
-    def __init__(self, parent, remotes=None, mount=None):
+    def __init__(self, parent, remotes=None, mount=None, cfg=None):
         super().__init__(parent)
         self.mount = mount
         self.remotes = remotes or {}
@@ -86,8 +99,45 @@ class MountDialog(QDialog):
         lay.addWidget(self.flags, 1)
         lay.addWidget(info)
         lay.addWidget(self.login)
+        self.own_refresh = None
+        if mount and cfg is not None:
+            lay.addWidget(self._refresh_box(mount.name, cfg))
         lay.addWidget(self.restart)
         lay.addWidget(_buttons(self, None if mount else tr("Create")))
+
+    def _refresh_box(self, name, cfg):
+        """This mount's own intervals for reading folders again, or the preferences' ones."""
+        own = (cfg.get("mount_refresh") or {}).get(name) or {}
+        box = QGroupBox(tr("Its own intervals for reading folders again from the server"), checkable=True)
+        box.setChecked(bool(own))
+        form = QFormLayout(box)
+        self.refresh_every = interval_box(own.get("refresh_minutes", cfg["refresh_minutes"]), tr("min"),
+                                          config.REFRESH_MINUTES_MAX)
+        self.refresh_every.setToolTip(REFRESH_TIP)
+        self.sweep_every = interval_box(own.get("sweep_hours", cfg["sweep_hours"]), tr("h"), config.SWEEP_HOURS_MAX)
+        self.sweep_every.setToolTip(SWEEP_TIP)
+        form.addRow(tr("Folders in use, every:"), self.refresh_every)
+        form.addRow(tr("Whole mount, when it is idle, every:"), self.sweep_every)
+        form.addRow(QLabel(tr("Unticked, this mount follows the preferences.")))
+        self.own_refresh = box
+        return box
+
+    def refresh_settings(self):
+        """{"refresh_minutes", "sweep_hours"} for this mount, or None to follow the preferences."""
+        if self.own_refresh is None or not self.own_refresh.isChecked():
+            return None
+        return {"refresh_minutes": self.refresh_every.value(), "sweep_hours": self.sweep_every.value()}
+
+    def unit_changed(self):
+        """False when the service file would be written back exactly as it is (only the intervals changed,
+        or nothing). An older file that saving brings up to date (its socket line) counts as changed."""
+        if not self.mount:
+            return True
+        try:
+            old, new = mountlib.updated_text(self.mount.unit, self.source.text().strip(), self.clean)
+        except (OSError, RuntimeError):
+            return True                 # update() will say what is wrong
+        return old != new
 
     def _remote_changed(self):
         name = self.remote.currentData()
@@ -160,6 +210,10 @@ class SettingsDialog(QDialog):
         self.metered.setChecked(bool(self.cfg.get("pause_on_metered")))
         self.battery = QCheckBox(tr("Pause uploads while on battery"))
         self.battery.setChecked(bool(self.cfg.get("pause_on_battery")))
+        self.refresh_every = interval_box(self.cfg["refresh_minutes"], tr("min"), config.REFRESH_MINUTES_MAX)
+        self.refresh_every.setToolTip(REFRESH_TIP)
+        self.sweep_every = interval_box(self.cfg["sweep_hours"], tr("h"), config.SWEEP_HOURS_MAX)
+        self.sweep_every.setToolTip(SWEEP_TIP)
         self.conflicts = QCheckBox(tr("Hold a file when the copy on the remote changed while it waited to upload"))
         self.conflicts.setChecked(bool(self.cfg.get("check_conflicts", True)))
         self.autostart = QCheckBox(tr("Start rclonefox in the tray when I log in"))
@@ -175,6 +229,8 @@ class SettingsDialog(QDialog):
         gform.addRow(tr("Warn when uploads stall for:"), self.stall)
         gform.addRow(self.scan_launch)
         gform.addRow(tr("Repeat the cache check every:"), self.scan_every)
+        gform.addRow(tr("Read the folders in use again every:"), self.refresh_every)
+        gform.addRow(tr("Read each whole mount again, when it is idle, every:"), self.sweep_every)
         gform.addRow(self.conflicts)
         gform.addRow(self.metered)
         gform.addRow(self.battery)
@@ -368,6 +424,8 @@ class SettingsDialog(QDialog):
         self.cfg["pause_on_metered"] = self.metered.isChecked()
         self.cfg["pause_on_battery"] = self.battery.isChecked()
         self.cfg["check_conflicts"] = self.conflicts.isChecked()
+        self.cfg["refresh_minutes"] = self.refresh_every.value()
+        self.cfg["sweep_hours"] = self.sweep_every.value()
         self.cfg["tray"] = self._tray()
         return self.cfg
 

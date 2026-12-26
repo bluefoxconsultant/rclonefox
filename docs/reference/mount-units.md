@@ -289,6 +289,12 @@ On OK:
    the mount starts.
 5. If the login box changed, the unit is enabled or disabled.
 
+When the file written in step 2 would be exactly the file already there (the remote path and the
+flags unchanged, and no socket or `RuntimeDirectory` line to bring up to date), steps 1 to 4 are
+skipped: nothing is written and the mount is not restarted, even with the restart box ticked.
+To apply flags saved earlier with the box unticked, use Mount > Restart mount. The mount's own
+intervals for reading folders again are kept in rclonefox's settings, not in the unit.
+
 A restart interrupts uploads in progress (they start over) and programs lose files they have open
 on the mount. Queued files stay in the cache and are queued again. Holds, upload order and the
 speed limit are put back by rclonefox; see

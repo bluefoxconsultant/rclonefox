@@ -738,6 +738,19 @@
   "New: {0}. Gone: {1}.": "Neu: {0}. Entfernt: {1}.",
   "Could not read again from the server: ": "Erneutes Lesen vom Server nicht möglich: ",
   "\"{0}\" is no longer on the server.": "„{0}“ ist nicht mehr auf dem Server.",
-  "Press F5 in the file manager to see the changes.": "Drücken Sie F5 im Dateimanager, um die Änderungen zu sehen."
+  "Press F5 in the file manager to see the changes.": "Drücken Sie F5 im Dateimanager, um die Änderungen zu sehen.",
+  "The top of the mount, the folders kept on this device and those of the files opened or transferred in the last 24 hours. A folder that changed on the server is shown again in the file manager.": "Die oberste Ebene der Einbindung, die auf diesem Gerät behaltenen Ordner und die Ordner der in den letzten 24 Stunden geöffneten oder übertragenen Dateien. Ein Ordner, der sich auf dem Server geändert hat, wird im Dateimanager neu angezeigt.",
+  "Every folder, one after the other, only while nothing waits to upload or moves on the mount: it stops when uploads start and goes on later. Not on Google Drive, OneDrive and Dropbox, which report their changes.": "Jeder Ordner, einer nach dem anderen, nur solange auf der Einbindung nichts auf das Hochladen wartet oder sich bewegt: Das Lesen hält an, wenn Uploads beginnen, und geht später weiter. Nicht bei Google Drive, OneDrive und Dropbox, die ihre Änderungen melden.",
+  "Folders in use, every:": "Ordner in Gebrauch, alle:",
+  "Intervals saved for {0}": "Intervalle für {0} gespeichert",
+  "Its own intervals for reading folders again from the server": "Eigene Intervalle für das erneute Lesen der Ordner vom Server",
+  "Read each whole mount again, when it is idle, every:": "Jede ganze Einbindung erneut lesen, wenn sie ruht, alle:",
+  "Read the folders in use again every:": "Ordner in Gebrauch erneut lesen alle:",
+  "Unticked, this mount follows the preferences.": "Ohne Haken folgt diese Einbindung den Einstellungen.",
+  "Whole mount, when it is idle, every:": "Ganze Einbindung, wenn sie ruht, alle:",
+  "h": "h",
+  "{0}: whole mount read again from the server, {1}. Changed: {2}.": "{0}: ganze Einbindung vom Server erneut gelesen, {1}. Geändert: {2}.",
+  "{0}: changes on the server in {1}": "{0}: Änderungen auf dem Server in {1}",
+  "File-manager menus brought up to date: {0}": "Menüs der Dateimanager aktualisiert: {0}"
  }
 }

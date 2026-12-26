@@ -27,7 +27,8 @@ mount-only right-click menu in Dolphin; menus in Thunar and GNOME Files; the act
 Problems tab; settings that survive mount restarts; "keep on this device"; download progress;
 remote storage figures; conflict detection with "keep both"; automatic pause on metered networks
 and battery; Nextcloud share links and share options; opening items on the service's website and
-copying their internal link (Nextcloud, Google Drive, OneDrive); public links through rclone; the storage account assistant (Nextcloud, browser sign-in
+copying their internal link (Nextcloud, Google Drive, OneDrive); public links through rclone;
+reading folders again from the server, by hand and by itself (folders in use, whole mount when idle); the storage account assistant (Nextcloud, browser sign-in
 services, S3 family, SFTP, WebDAV, SMB, FTP); seven languages; the compact tray panel; an Arch
 package; a Flatpak build; unit tests and CI.
 

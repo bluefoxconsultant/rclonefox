@@ -476,10 +476,10 @@ def create(remote, subpath, flags, start_at_login=True):
     return unit
 
 
-def update(unit, source, flags, restart):
-    """Rewrite a unit's ExecStart, keeping the rest and leaving a .bak copy of the old file."""
+def updated_text(unit, source, flags):
+    """(the unit file as it is, as update() would write it)."""
     path = UNIT_DIR / unit
-    text = path.read_text()
+    old = text = path.read_text()
     parsed = parse_exec(text)
     if not parsed:
         raise RuntimeError(tr("Could not understand the ExecStart line in {0}").format(unit))
@@ -491,8 +491,15 @@ def update(unit, source, flags, restart):
                    if not (line.startswith(_CLEAR_SOCKET) and line.rstrip().rstrip('"').endswith(".sock")))
     if any(f"%t/{SOCKET_DIR}/" in flag for flag in flags) and "RuntimeDirectory=" not in text:
         text = text.replace("[Service]\n", "[Service]\n" + _RUNTIME_DIR, 1)      # the folder the socket goes in
+    return old, _EXEC.sub(lambda _m: new_exec, text, count=1)
+
+
+def update(unit, source, flags, restart):
+    """Rewrite a unit's ExecStart, keeping the rest and leaving a .bak copy of the old file."""
+    path = UNIT_DIR / unit
+    _old, new = updated_text(unit, source, flags)
     shutil.copy2(path, path.with_suffix(".service.bak"))
-    _write_unit(path, _EXEC.sub(lambda _m: new_exec, text, count=1))
+    _write_unit(path, new)
     systemctl("daemon-reload")
     if restart:
         systemctl("restart", unit)

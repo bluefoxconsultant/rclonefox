@@ -17,8 +17,8 @@ from PyQt6.QtWidgets import (
 
 from .i18n import tr
 from . import i18n
-from . import (APP_NAME, GUIDE_URL, __version__, cachescan, config, conflicts, host, mounts as mountlib, online, pins,
-               power, rc, store)
+from . import (APP_NAME, GUIDE_URL, __version__, autorefresh, cachescan, config, conflicts, ctl, filemanagers, host,
+               mounts as mountlib, online, pins, power, rc, store)
 from .dialogs import (FreeSpaceDialog, MountDialog, NextcloudDialog, PinsDialog, RulesDialog,
                       ScanDialog, SettingsDialog, warn)
 from .discovery import discover, reachable
@@ -108,6 +108,11 @@ class MainWindow(QMainWindow):
         self._conflict_skip = {}        # mount name -> paths we renamed ourselves ("keep both")
         self._bases = {}                # mount name -> {path: fingerprint of the remote copy it was cached from}
         self.services = {}          # mount name -> online.Service, for the file manager menus
+        self.backends = {}              # mount name -> rclone backend type of its remote (webdav, drive...)
+        self._trackers = {}             # mount name -> autorefresh.Tracker
+        self._auto_busy = set()         # mounts with a pass of autorefresh under way
+        self._last_busy = {}            # mount name -> time.monotonic() something was last due or moving there
+        self._sweeps = autorefresh.load_done()      # mount name -> when its last whole-mount pass ended
         self._failed_uploads = {}       # mount name -> paths whose last upload try failed
         self._errors_ack = {}           # mount name -> error count the user has dismissed
         self._stop_work = threading.Event()
@@ -118,6 +123,9 @@ class MainWindow(QMainWindow):
         self._tray_state = ("idle", 0)
         self._error_notified = defaultdict(lambda: float("-inf"))
         self._pool = QThreadPool(self)
+        # reading folders again runs for long stretches: in its own pool, it never holds up what the user asked for
+        self._auto_pool = QThreadPool(self)
+        self._auto_pool.setMaxThreadCount(2)
         self.task_done.connect(self._on_task_done)
         self.progress.connect(self.say)
         self._job_box = None
@@ -138,6 +146,9 @@ class MainWindow(QMainWindow):
         self._pin_timer = QTimer(self, interval=5 * 60000)
         self._pin_timer.timeout.connect(self.sync_pins)
         self._pin_timer.start()
+        self._auto_timer = QTimer(self, interval=60000)
+        self._auto_timer.timeout.connect(self._auto_refresh)
+        self._auto_timer.start()
         self._about_timer = QTimer(self, interval=15 * 60000)
         self._about_timer.timeout.connect(lambda: [self._fetch_about(n) for n in list(self.mounts)])
         self._about_timer.start()
@@ -153,6 +164,8 @@ class MainWindow(QMainWindow):
         self._welcomed = False
         self.before_shutdown = None     # called first thing when the program quits
         self.reload_mounts()
+        if not host.IN_FLATPAK:         # after an update or a change of language, the menus follow
+            self.run(lambda: filemanagers.refresh_installed(launcher), self._menus_refreshed)
 
     # ------------------------------------------------------------------ UI
     def _build_ui(self):
@@ -428,13 +441,14 @@ class MainWindow(QMainWindow):
                 self._retired.append(poller)
                 poller.finished.connect(lambda p=poller: p in self._retired and self._retired.remove(p))
                 for kept in (self.mounts, self.states, self.scans, self._rules_seen, self._dirs, self.about,
-                             self.conflicts, self._conflict_seen):
+                             self.conflicts, self._conflict_seen, self._trackers, self._last_busy):
                     kept.pop(name, None)
                 self._scanned_once.discard(name)
         for name, m in found.items():
             if name not in self.mounts:
                 self.mounts[name] = m
                 self.states[name] = MountState(m, self.cfg["stall_minutes"] * 60)
+                self._last_busy[name] = time.monotonic()     # no whole-mount pass in the first minutes
                 p = Poller(m, self.cfg["poll_seconds"], self)
                 p.snapshot.connect(self._on_snapshot)
                 self.pollers[name] = p
@@ -534,6 +548,8 @@ class MainWindow(QMainWindow):
                 self._fill_activity()
             self._transfers_finished(name, [e["path"] for e in fresh if not e["error"]])
             self._settle_errors(name, st, fresh)
+        if snap.ok and autorefresh.queue_busy(st.queue, snap.stats):
+            self._last_busy[name] = time.monotonic()
         if snap.ok:
             left = self._capture_order.get(name)
             if left is not None:
@@ -1382,14 +1398,31 @@ class MainWindow(QMainWindow):
         if not mount or not mount.unit:
             return
         try:
-            dlg = MountDialog(self, mount=mount)
+            dlg = MountDialog(self, mount=mount, cfg=self.cfg)
         except (OSError, TypeError) as e:
             warn(self, tr("Mount options"), tr("Could not read {0}: {1}").format(mount.unit, e))
             return
         was_enabled = dlg.login.isChecked()
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return
+        own = dlg.refresh_settings()
+
+        def set_own(cfg):
+            if own is None:
+                cfg["mount_refresh"].pop(mount.name, None)
+            else:
+                cfg["mount_refresh"][mount.name] = own
+
+        if own != self.cfg["mount_refresh"].get(mount.name):
+            self.cfg["mount_refresh"] = config.update(set_own)["mount_refresh"]
+            self.say(tr("Intervals saved for {0}").format(mount.name))
         source, flags, restart, login = dlg.source.text().strip(), dlg.clean, dlg.restart.isChecked(), dlg.login.isChecked()
+        if not dlg.unit_changed():
+            # nothing to write: the mount is not restarted, which would interrupt its uploads for nothing
+            if login != was_enabled:
+                self._mount_task(tr("Saving options for {0}…").format(mount.name),
+                                 lambda: mountlib.set_enabled(mount.unit, login), tr("Options saved for {0}").format(mount.name))
+            return
         if restart:
             self._quiet.add(mount.name)
             QTimer.singleShot(30000, lambda: self._quiet.discard(mount.name))
@@ -1929,14 +1962,86 @@ class MainWindow(QMainWindow):
                 service = online.service_of(mountlib.remote_config(remote)) if remote else None
                 if service:
                     found[n] = service
-            return found
+            try:
+                kinds = mountlib.list_remotes()
+            except (RuntimeError, OSError):
+                return found, None          # not known this time: what was known stays
+            return found, {n: kinds[r] for n, r in targets if r in kinds}
 
-        def finished(found, error):
-            if not error and found != self.services:
+        def finished(result, error):
+            if error:
+                return
+            found, backends = result
+            if backends is not None and backends != self.backends:
+                for n in set(backends) | set(self.backends):
+                    if backends.get(n) != self.backends.get(n):
+                        self._trackers.pop(n, None)     # a tracker knows whether its remote announces changes
+                self.backends = backends
+            if found != self.services:
                 self.services = found
                 self._export_overlay_state()
 
         self.run(work, finished)
+
+    def _menus_refreshed(self, done, error):
+        if done:
+            self.say(tr("File-manager menus brought up to date: {0}").format(", ".join(done)))
+
+    # ------------------------------------------------------- auto refresh
+    def _idle(self, name):
+        """True when nothing has waited to upload or moved on this mount for a while, and nothing says to hold back."""
+        st = self.states.get(name)
+        return bool(st and st.snap and st.snap.ok and not self._auto_paused and not self._stop_work.is_set()
+                    and time.monotonic() - self._last_busy.get(name, 0) >= autorefresh.IDLE_SECONDS)
+
+    def _auto_refresh(self):
+        """Read folders again from the remotes, as often as the preferences ask (see autorefresh)."""
+        if self._auto_paused or self._stop_work.is_set():
+            return              # on battery or a metered connection, when uploads are paused for it
+        for name, mount in self.mounts.items():
+            st = self.states.get(name)
+            if name in self._auto_busy or name in self._quiet or not (st and st.snap and st.snap.ok):
+                continue
+            minutes, hours, own = autorefresh.settings_for(self.cfg, name)
+            tracker = self._trackers.get(name)
+            if tracker is None or tracker.mount is not mount:
+                tracker = self._trackers[name] = autorefresh.Tracker(mount, self.backends.get(name, ""),
+                                                                     self._sweeps.get(name))
+            in_use = tracker.in_use_due(minutes)
+            sweep = tracker.sweep_due(hours, own) and self._idle(name)
+            if not (in_use or sweep):
+                continue
+            folders = autorefresh.folders_in_use(name, self.cfg.get("pins"), getattr(self.scans.get(name), "entries", None),
+                                                 self.activity.entries) if in_use else []
+            self._auto_busy.add(name)
+
+            def work(tracker=tracker, name=name, folders=folders, sweep=sweep):
+                changed = tracker.in_use_pass(folders, self._stop_work.is_set) if folders else []
+                done = False
+                if sweep:
+                    more, done = tracker.sweep_step(lambda: not self._idle(name))
+                    changed += more
+                if changed:
+                    ctl.tell_file_managers(changed)
+                return changed, done
+
+            def finished(result, error, tracker=tracker, name=name, in_use=in_use):
+                self._auto_busy.discard(name)
+                if error:
+                    if in_use:
+                        tracker.last_in_use = time.time()   # not again before the next interval
+                    return
+                changed, done = result
+                if done:
+                    self._sweeps[name] = tracker.sweep_done
+                    autorefresh.save_done(name, tracker.sweep_done)
+                if done and tracker.sweep_ok:
+                    self.say(tr("{0}: whole mount read again from the server, {1}. Changed: {2}.").format(
+                        name, plural(tracker.sweep_read, "folder"), tracker.sweep_changed))
+                elif changed:
+                    self.say(tr("{0}: changes on the server in {1}").format(name, plural(len(changed), "folder")))
+
+            self._auto_pool.start(_Task(self, work, finished))
 
     def _add_cloud(self):
         try:
@@ -1981,9 +2086,11 @@ class MainWindow(QMainWindow):
         new = dlg.result_config()
         if new.get("language") != self.cfg.get("language"):
             QMessageBox.information(self, APP_NAME, tr("The language changes the next time rclonefox starts."))
-        new["rules"], new["pins"] = self.cfg["rules"], self.cfg["pins"]
+        # changed elsewhere: rules and pins from the Dolphin menu, a mount's own intervals in Mount options
+        for key in ("rules", "pins", "mount_refresh"):
+            new[key] = self.cfg[key]
         self.cfg = new
-        config.save(self.cfg, only=[k for k in new if k not in ("rules", "pins")])
+        config.save(self.cfg, only=[k for k in new if k not in ("rules", "pins", "mount_refresh")])
         self.icons = IconSet(self.cfg["tray"])
         self.setWindowIcon(self.icons.app_icon())
         self._frame = 0
@@ -2114,6 +2221,8 @@ class MainWindow(QMainWindow):
         self._stop_work.set()
         self._end_auto_pause()
         self._pool.clear()              # jobs not started yet are dropped
+        self._auto_pool.clear()
+        self._auto_timer.stop()
         for p in self.pollers.values():
             p.stop()
         for p in list(self.pollers.values()) + self._retired:
@@ -2127,7 +2236,9 @@ class MainWindow(QMainWindow):
 
     def wait_for_tasks(self, ms):
         """True once no background job is running any more."""
-        return self._pool.waitForDone(ms)
+        start = time.monotonic()
+        done = self._pool.waitForDone(ms)
+        return self._auto_pool.waitForDone(max(0, ms - int((time.monotonic() - start) * 1000))) and done
 
     def quit(self):
         self.quitting = True

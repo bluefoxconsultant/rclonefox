@@ -46,6 +46,7 @@ Folder: `~/.local/share/rclonefox/` (0700)
 | File | Mode | Purpose | Safe to delete? |
 |---|---|---|---|
 | `activity.jsonl` | 0600 | History of finished uploads and downloads shown in the Recently finished tab, one JSON object per line: time, mount, path, size, direction, error text. New transfers are appended. When the file holds more than 10,000 entries at start, it is cut back to the newest 5,000. | Yes. The history starts empty. |
+| `whole-mount-passes.json` | 0600 | When each mount's last [whole-mount pass](../user-guide/preferences.md#reading-folders-again-from-the-server) ended (mount name → Unix time), so that restarting rclonefox does not bring the next one sooner. | Yes. Each mount then gets a whole-mount pass once it is idle. |
 | `wanted.json` | 0600 | What you asked of each mount, kept because rclone forgets it when a mount restarts: the upload speed limit, held files and upload order (by file path), conflicts you settled with "Upload my version", the errors you dismissed, and whether rclonefox itself paused the mount (so the pause can be lifted later). | Yes. Limits, holds and order are then no longer put back after a mount restarts. Do not delete it while an automatic pause (metered network, battery) is in effect, or that pause will not be lifted for you. |
 
 With the per-user install (`install.sh`), the program itself is copied into the same folder (see
@@ -227,7 +228,7 @@ elsewhere:
 | Native install | Flatpak build |
 |---|---|
 | `~/.config/rclonefox/` | `~/.var/app/io.github.bluefoxconsultant.rclonefox/config/rclonefox/` |
-| `~/.local/share/rclonefox/` (`activity.jsonl`, `wanted.json`) | `~/.var/app/io.github.bluefoxconsultant.rclonefox/data/rclonefox/` |
+| `~/.local/share/rclonefox/` (`activity.jsonl`, `wanted.json`, `whole-mount-passes.json`) | `~/.var/app/io.github.bluefoxconsultant.rclonefox/data/rclonefox/` |
 | `~/.cache/rclonefox/` | `~/.var/app/io.github.bluefoxconsultant.rclonefox/cache/rclonefox/` |
 | `/run/user/<uid>/rclonefox.sock` | `/run/user/<uid>/app/io.github.bluefoxconsultant.rclonefox/rclonefox.sock` |
 
