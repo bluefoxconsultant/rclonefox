@@ -168,8 +168,9 @@ for).
 Removing the integration deletes the two plugins, the probe and the environment file. The emblem
 icons stay. The build uses a temporary folder under `/tmp` that is removed when it ends.
 
-A distribution package installs the plugins system-wide instead, under
-`/usr/lib/qt6/plugins/kf6/`; those are removed with the package.
+A distribution package installs the plugins system-wide instead, under Qt's plugin folder
+(`/usr/lib/qt6/plugins/kf6/` on Arch, `/usr/lib64/qt6/plugins/kf6/` on Fedora and openSUSE);
+those are removed with the package.
 
 ### Nautilus
 

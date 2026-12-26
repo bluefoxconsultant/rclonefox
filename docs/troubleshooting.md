@@ -280,8 +280,9 @@ Work through these in order.
    is not enough the first time.
 2. **Not a Plasma session?** That file is only read by Plasma. Elsewhere, set `QT_PLUGIN_PATH`
    yourself or install system-wide (next point).
-3. **System-wide instead.** The distribution package puts the plugins in
-   `/usr/lib/qt6/plugins/kf6/overlayicon/` and `/usr/lib/qt6/plugins/kf6/kfileitemaction/`, where
+3. **System-wide instead.** The distribution package puts the plugins in Qt's own plugin folder:
+   `/usr/lib/qt6/plugins/kf6/overlayicon/` and `/usr/lib/qt6/plugins/kf6/kfileitemaction/` on Arch,
+   `/usr/lib64/qt6/plugins/kf6/…` on Fedora and openSUSE, where
    Dolphin finds them after being restarted, without logging out. You can copy the two `.so`
    files there yourself; the installer prints the commands.
 4. **Test the plugins.** `rclonefox-overlay-probe ~/rclone_mounts/Work` loads both plugins the
