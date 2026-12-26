@@ -2,6 +2,32 @@
 
 Notable changes in each release. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## 0.9.0 – 2026-12-26
+
+### Added
+- **Folders read again from the server by themselves**, while rclonefox runs. Files added,
+  deleted or renamed on the website or on another computer now show without Refresh folder:
+  - the folders in use (the top of each mount, the folders kept on this device, and those of the
+    files opened or transferred in the last 24 hours) are read again every 5 minutes;
+  - each whole mount is read again every 6 hours, one folder after the other at a gentle pace and
+    only while nothing is due to upload or moving on it: it stops when uploads start and goes on
+    later from where it was. When each pass ended is kept, so restarting rclonefox does not bring
+    the next one sooner.
+  - A folder whose items changed is announced to the file managers; Dolphin shows it at once.
+  - Two settings under Preferences > General, and each mount can have its own in Mount options.
+    Neither runs during the automatic pause on battery or metered connections. Google Drive,
+    OneDrive and Dropbox, which report their changes, are not asked again; storage billed per
+    listing (S3, B2, Google Cloud Storage, Azure Blob, Swift) gets a whole-mount pass only when the
+    mount has its own interval for it.
+
+### Changed
+- Thunar's actions and the GNOME Files extension are rewritten when rclonefox starts if an update
+  or a change of language left them behind, instead of waiting for Remove and Install by hand.
+  Actions you took out of Thunar stay out.
+- Mount options: OK no longer rewrites the service and restarts the mount (interrupting its
+  uploads) when the file would stay exactly the same. A mount's own intervals and "start when I
+  log in" are saved without a restart.
+
 ## 0.8.0 – 2026-12-25
 
 ### Added

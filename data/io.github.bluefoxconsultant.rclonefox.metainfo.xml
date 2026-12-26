@@ -43,19 +43,19 @@
   <screenshots>
     <screenshot type="default">
       <caption>The upload queue of a mount, with what is uploading now</caption>
-      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.8.0/docs/screenshots/main-window.png</image>
+      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.9.0/docs/screenshots/main-window.png</image>
     </screenshot>
     <screenshot>
       <caption>Adding a storage account</caption>
-      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.8.0/docs/screenshots/wizard-services.png</image>
+      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.9.0/docs/screenshots/wizard-services.png</image>
     </screenshot>
     <screenshot>
       <caption>One mount: what is uploading, what is waiting, and the controls to reorder it</caption>
-      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.8.0/docs/screenshots/queue.png</image>
+      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.9.0/docs/screenshots/queue.png</image>
     </screenshot>
     <screenshot>
       <caption>The compact panel that opens from the tray icon</caption>
-      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.8.0/docs/screenshots/compact-panel.png</image>
+      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.9.0/docs/screenshots/compact-panel.png</image>
     </screenshot>
   </screenshots>
   <branding>
@@ -88,6 +88,17 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.9.0" date="2026-12-26">
+      <description>
+        <p>Changes made elsewhere show up by themselves.</p>
+        <ul>
+          <li>The folders in use are read again from the server every few minutes, and each whole mount while it is idle; Dolphin is told what changed</li>
+          <li>Two intervals in the preferences, and a mount's own in Mount options</li>
+          <li>Thunar and GNOME Files menus follow updates and changes of language</li>
+          <li>Mount options no longer restarts a mount when nothing changed</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.8.0" date="2026-12-25">
       <description>
         <p>The storage service's own actions in the file-manager menus, and folders that show what changed elsewhere.</p>
