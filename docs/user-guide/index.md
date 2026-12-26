@@ -43,7 +43,7 @@ back holds, upload order and the speed limit after a mount restarts.
 | [Problems and conflicts](problems-and-conflicts.md) | Mount states, notifications, the Problems tab, upload conflicts, the automatic pause. |
 | [Accounts and mounts](accounts.md) | The storage account wizard, every supported service and its fields, Nextcloud sign-in, mount options, restart, remove, where passwords are stored. |
 | [Tray icon and compact panel](tray-and-panel.md) | Icon states and badges, the compact panel, the tray menu, appearance settings. |
-| [File managers](file-managers.md) | Dolphin, Thunar and GNOME Files integration, the right-click actions, public links for Nextcloud, the command line. |
+| [File managers](file-managers.md) | Dolphin, Thunar and GNOME Files integration, the right-click actions, opening items on the service's website, internal and public links, Nextcloud share options, the command line. |
 | [Preferences](preferences.md) | Every setting on the three tabs, and languages. |
 
 ## Ways to install

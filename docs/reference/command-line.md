@@ -66,6 +66,33 @@ How paths are resolved:
 Every action prints one line with its result and, unless `--quiet` is given, also shows it as a
 desktop notification (through `notify-send`, when that program is installed).
 
+### Refresh
+
+**`refresh PATH...`** reads folders again from the remote, for changes made somewhere else: on the
+service's website, on another computer, by another program. A mount keeps the listing of a folder
+for a while (`--dir-cache-time`). Google Drive, OneDrive and Dropbox report their changes to
+rclone; on the others (Nextcloud and other WebDAV servers, S3, B2, SFTP, FTP, SMB, pCloud and Box) a new or deleted file shows
+only once the listing has expired (5 minutes in the mounts rclonefox makes for them, 1000 hours in
+mounts made before), or after a refresh.
+
+- A folder is read again (that folder, not the folders inside it). A file stands for the folder it
+  is in. The mount's root reads the top of the mount.
+- It uses `vfs/refresh` on the mount's remote control, so it works whether or not the rclonefox
+  window is running. Files waiting to upload stay listed.
+- rclone lists a folder removed on the remote as empty, and the folder above still shows it. So
+  when a refreshed folder comes back empty, the folder above is read too, and if the folder is no
+  longer there, the result says so: "\"Drafts\" is no longer on the server."
+- KDE programs showing the folders, Dolphin among them, are told to list them again
+  (`org.kde.KDirNotify.FilesAdded` on the session bus, through `gdbus`). GNOME Files and Thunar do
+  not listen for it: outside KDE, and in KDE when `gdbus` is missing, the result adds "Press F5 in
+  the file manager to see the changes."
+
+The result says how many items appeared and disappeared, for example "\"Docs\" read again from the
+server. New: 2. Gone: 1." The count compares with the listing the mount had; when that listing had
+already expired, the mount has read the folder again by itself and the changes are not counted, so
+no count is given rather than "nothing changed". Exit status: 0; 1 when a folder could not be read again (the mount's
+remote control could not be reached, or rclone refused, with its reason).
+
 ### Queue actions
 
 These talk directly to the mount's remote control, so they work whether or not the rclonefox
@@ -131,31 +158,82 @@ or 1 when a mount's cache folder was not found or a step failed for a mount.
 
 `keep` exits with status 0.
 
-### Public link
+### On the storage service
 
 ```
+rclonefox open-online PATH
+rclonefox copy-link PATH
 rclonefox share PATH
 rclonefox --yes share PATH
+rclonefox share-options PATH
 ```
 
-Creates a read-only public link for one file or folder in a Nextcloud mount and hands it to the
-running rclonefox window, which puts it on the clipboard. If the window is not running, the link
-is only printed (and shown in the notification).
+These act on **exactly one** file or folder, through the storage service behind its mount. With
+several paths: "Choose one file or folder." and exit status 1. Which service offers which action
+is listed in the user guide, under
+[Actions of the storage service](../user-guide/file-managers.md#actions-of-the-storage-service).
+The service is recognised from the rclone remote's settings (`rclone config dump`): a WebDAV
+remote of vendor `nextcloud` or `owncloud` whose address contains `/remote.php/dav/files/`, or a
+remote of type `drive`, `onedrive`, `dropbox`, `box`, `pcloud` or `s3`. On any other mount the
+command says it cannot do that and exits with status 1.
 
-- Exactly one path must be given.
-- The mount's remote must be a WebDAV remote of vendor `nextcloud` or `owncloud` whose address
-  contains `/remote.php/dav/files/`. Otherwise the command reports that the mount cannot make
-  share links.
-- If the file or folder already has a public link, that link is reused and nothing is asked.
+The item must already be on the service: one still waiting to upload is reported as such.
+
+**`open-online`** opens the item's page on the service's website (Nextcloud, ownCloud, Google
+Drive, OneDrive) with `xdg-open`, or Python's choice of browser when `xdg-open` is missing.
+
+**`copy-link`** puts the address of that page (the service's *internal link*, which opens only
+for people who already have access) on the clipboard, as described under
+[The clipboard](#the-clipboard). If it cannot, the link is only printed.
+
+How the address is found:
+
+| Service | Request |
+|---|---|
+| Nextcloud, ownCloud | A WebDAV `PROPFIND` for the item's `oc:fileid`, with the account's stored app password. The link is `SERVER/index.php/f/FILEID`. |
+| Google Drive | `operations/stat` on the mount's remote control, for the item's `ID`. The top of the remote needs no request. |
+| OneDrive | `operations/stat` for the item's `ID` (`DRIVE#ITEM`), then `GET /v1.0/drives/DRIVE/items/ITEM?$select=webUrl` on Microsoft Graph for the account's region, with the access token rclone keeps in its configuration. An expired token is not sent. |
+
+**`share`** creates a public link for the item and puts it on the clipboard, as described under
+[The clipboard](#the-clipboard). If it cannot, the link is only printed (and shown in the
+notification).
+
+#### The clipboard
+
+A command that ends at once cannot keep a clipboard by itself, and the notification says "copied"
+only when the link is really there:
+
+- **On Wayland** (`WAYLAND_DISPLAY` is set), `wl-copy` from wl-clipboard copies it and stays
+  behind to hold it, then `wl-paste` reads it back. The running rclonefox window is not used: on
+  Wayland a program may set the clipboard only just after the user clicked or typed in one of its
+  own windows, and the menu entry was clicked in the file manager (KWin cancels such a copy without
+  an error). The text goes to `wl-copy` on its input, not on its command line. The Flatpak build
+  runs both programs on the host, and lets `wl-copy` live on after rclonefox ends.
+- **On X11**, the link is handed to the running rclonefox window (below), which owns a clipboard.
+
+- On Nextcloud and ownCloud, rclonefox asks the server (OCS share API) whether the item already
+  has a view-only public link without a password. If it does, that link is reused and nothing is
+  asked; other links of the item (edit, file drop, password) are left as they are. A new link is
+  read-only, without a password. The server's rules for links are read first (capabilities
+  `files_sharing.public`): when a password is required, no link is made and the command says to
+  use `share-options`; when links expire, the question says after how many days and the result
+  gives the date.
+- On the other services the link comes from rclone's `operations/publiclink`, called on the
+  mount's remote control. On S3 it is asked with `expire` set to `7d`, the longest a signed
+  address may live.
 - Creating a new link publishes the file, or the folder with everything in it, so rclonefox asks
   first: in the terminal when standard input is one (answer `y` or `yes`), otherwise in a small
   window. With neither a terminal nor a graphical session, no link is created. `--yes` skips the
   question.
 
-The link has no password and no expiry date. It can be removed in Nextcloud.
+Exit status: 0 when a link was found or created; 1 otherwise (several paths, a mount that cannot
+make links, the question was declined, or the service refused).
 
-Exit status: 0 when a link was found or created; 1 otherwise (several paths, not a Nextcloud
-mount, the question was declined, or the server refused).
+**`share-options`** opens the window that lists and changes the shares of one item on Nextcloud or
+ownCloud: public links with their rights, password and expiry date, and shares with people and
+groups of the server. It needs a graphical session. Exit status: 0 when the window was closed, 1
+when it could not be opened (not a Nextcloud mount, no desktop session, the stored password could
+not be read).
 
 ## File-manager integration
 
@@ -202,7 +280,7 @@ The protocol is one message per connection:
 | What the client sends | What the window does |
 |---|---|
 | Nothing; it connects and disconnects | Shows and raises the main window. |
-| `copy:<text>` followed by a newline | Puts `<text>` on the clipboard. Used by `share`, because a short-lived command cannot keep a clipboard. |
+| `copy:<text>` followed by a newline | Puts `<text>` on the clipboard. Used on X11 by `share`, `copy-link` and `share-options`, because a short-lived command cannot keep a clipboard (on Wayland they use `wl-copy`). |
 
 When `rclonefox` is started without an action it first tries to connect to this socket (waiting up
 to 0.3 s). If something answers, it disconnects and exits. If nothing answers, a stale socket file
@@ -232,6 +310,9 @@ rclonefox free ~/rclone_mounts/Work/Handbook
 # public link from a script, without a question or a notification
 rclonefox --yes --quiet share ~/rclone_mounts/Work/Reports/summary.pdf
 
+# the same file's page on the service, in the browser
+rclonefox open-online ~/rclone_mounts/Work/Reports/summary.pdf
+
 # right-click menu and emblems in GNOME Files
 rclonefox integrate nautilus
 ```
@@ -243,7 +324,7 @@ rclonefox integrate nautilus
 | `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` | Where settings, history and state files live. See [Files](files.md). |
 | `XDG_RUNTIME_DIR` | Where the instance socket and the mounts' remote-control sockets live. |
 | `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG` | Interface language, when `language` in the settings file is `auto`. The first of them that is set decides; a language rclonefox does not have gives English. See [Configuration](configuration.md#language). |
-| `WAYLAND_DISPLAY`, `DISPLAY` | Decide whether `share` can ask its question in a window. |
+| `WAYLAND_DISPLAY`, `DISPLAY` | Decide whether `share` can ask its question in a window, and whether `share-options` can open. |
 
 ## See also
 

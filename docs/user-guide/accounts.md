@@ -249,8 +249,9 @@ Messages you may see:
 | "The sign-in was not finished within 20 minutes. Start it again." | The link expired. |
 | "The account … was saved, but the mount could not be started: …" | The account exists. Try **Mount > New mount…**. |
 
-A Nextcloud mount also gets **Create public link…** in the file manager menu. See
-[File managers](file-managers.md#create-public-link-for-nextcloud).
+A Nextcloud mount also gets **Open in Nextcloud**, **Copy internal link**, **Create public link…**
+and **Share options…** in the file manager menu. See
+[File managers](file-managers.md#actions-of-the-storage-service).
 
 ## "New mount…" for an account that already exists
 
@@ -292,7 +293,7 @@ The whole file is described in [Mount services](../reference/mount-units.md).
 | `--vfs-cache-max-size 50G` | The cache limit. The wizard writes the value you chose in step 3. |
 | `--vfs-cache-max-age 1000h` | A cached file is removed once it has not been opened for 1000 hours. |
 | `--vfs-write-back 10s` | A changed file is uploaded 10 seconds after it is closed. |
-| `--dir-cache-time 1000h` | Folder listings are remembered for 1000 hours. Changes made through the mount show at once; changes made elsewhere on the remote can take a long time to show. |
+| `--dir-cache-time 1000h` | Folder listings are remembered for 1000 hours. Changes made through the mount show at once. Google Drive, OneDrive and Dropbox announce changes made elsewhere; for the others (Nextcloud and other WebDAV servers, S3, B2, SFTP, FTP, SMB, pCloud and Box), it is `--dir-cache-time 5m`, so a change made elsewhere shows within five minutes. Right-click > **Refresh folder** shows it at once. |
 | `--attr-timeout 1m` | The kernel remembers file attributes (size, date) for one minute. |
 | `--vfs-fast-fingerprint` | To see whether a file changed on the remote, rclone compares only the attributes that are quick to get there, and skips those that are slow (a checksum on some remotes, the date on others). |
 | `--no-modtime` | The mount does not read or write modification times on the remote. |

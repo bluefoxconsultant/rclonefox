@@ -2,15 +2,18 @@
 import fnmatch
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
+import time
 import types
 import unittest
 from unittest import mock
 
-from . import ROOT
-from rclonefox import cachescan, config, host, rc, services, store
+from . import ROOT, SCRATCH
+from rclonefox import cachescan, config, ctl, host, rc, services, store
 
 
 def service(title):
@@ -162,6 +165,159 @@ class Host(unittest.TestCase):
             self.assertTrue(discovery.reachable(inside))
             self.assertFalse(discovery.reachable(outside))
             self.assertTrue(discovery.reachable(discovery.Mount(name="c", url="http://127.0.0.1:5572")))
+
+
+class Clipboard(unittest.TestCase):
+    """On Wayland the link is copied by wl-copy and read back; the window is refused the clipboard there."""
+    LINK = "https://cloud.example.org/index.php/f/85"
+
+    def setUp(self):
+        self.bin = tempfile.mkdtemp(dir=SCRATCH)
+        self.held = os.path.join(self.bin, "held")
+        self.addCleanup(shutil.rmtree, self.bin, True)
+
+    def program(self, name, body):
+        path = os.path.join(self.bin, name)
+        with open(path, "w") as f:
+            f.write("#!/bin/sh\n" + body + "\n")
+        os.chmod(path, 0o755)
+
+    def env(self, wayland=True):
+        values = dict(os.environ, PATH=self.bin + os.pathsep + "/usr/bin:/bin")
+        values.pop("WAYLAND_DISPLAY", None)
+        if wayland:
+            values["WAYLAND_DISPLAY"] = "wayland-0"
+        return mock.patch.dict(os.environ, values, clear=True)
+
+    def no_window(self):
+        return mock.patch.object(ctl, "_to_window", side_effect=AssertionError("the window cannot copy on Wayland"))
+
+    def test_wl_copy_puts_it_there_and_it_is_read_back(self):
+        # like the real one, wl-copy leaves a helper behind that keeps its output open
+        self.program("wl-copy", f'cat > "{self.held}"; (sleep 30 &) ; exit 0')
+        self.program("wl-paste", f'cat "{self.held}"')
+        start = time.monotonic()
+        with self.env(), self.no_window():
+            self.assertTrue(ctl.to_clipboard(self.LINK))
+        self.assertLess(time.monotonic() - start, 5)
+        with open(self.held) as f:
+            self.assertEqual(f.read(), self.LINK)
+
+    def test_not_said_copied_when_the_clipboard_holds_something_else(self):
+        self.program("wl-copy", "cat > /dev/null")
+        self.program("wl-paste", "printf before")
+        with self.env(), self.no_window():
+            self.assertFalse(ctl.to_clipboard(self.LINK))
+
+    def test_without_wl_clipboard_nothing_is_claimed(self):
+        with self.env(), self.no_window(), mock.patch.object(ctl.host, "which", return_value=None):
+            self.assertFalse(ctl.to_clipboard(self.LINK))
+
+    def test_on_x11_the_running_window_holds_it(self):
+        with self.env(wayland=False), mock.patch.object(ctl, "_to_window", return_value=True) as window:
+            self.assertTrue(ctl.to_clipboard(self.LINK))
+        window.assert_called_once_with(self.LINK)
+
+    def test_in_a_sandbox_wl_copy_outlives_the_command(self):
+        commands = []
+
+        def run(command, **kwargs):
+            commands.append(command)
+            return types.SimpleNamespace(returncode=0, stdout=self.LINK.encode(), stderr=b"")
+
+        with self.env(), mock.patch.object(host, "IN_FLATPAK", True), mock.patch.object(host.subprocess, "run", run), \
+                mock.patch.object(host, "which", return_value="/usr/bin/x"):
+            self.assertTrue(ctl.to_clipboard(self.LINK))
+        copy, paste = commands
+        self.assertEqual(copy, ["flatpak-spawn", "--host", "wl-copy"])          # no --watch-bus: the helper stays
+        self.assertNotIn(self.LINK, " ".join(copy))
+        self.assertEqual(paste[:3], ["flatpak-spawn", "--host", "--watch-bus"])
+
+
+class Refresh(unittest.TestCase):
+    """Refresh folder: what is asked of rclone, what is said, and the call to Dolphin."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(dir=SCRATCH)
+        self.addCleanup(shutil.rmtree, self.root, True)
+        os.makedirs(os.path.join(self.root, "Docs"))
+        open(os.path.join(self.root, "Docs", "old.txt"), "w").close()
+        from rclonefox.discovery import Mount
+        self.mount = Mount(name="Work", url="unix:///nowhere/rc.sock", mountpoint=self.root)
+        self.calls, self.server = [], {}        # what rclone is asked; folder -> what it does when asked
+
+    def rc_call(self, _mount, method, params, timeout=4):
+        self.assertEqual(method, "vfs/refresh")
+        self.calls.append(params)
+        folder = params.get("dir", "")
+        effect = self.server.get(folder)
+        if callable(effect):
+            effect()
+        return {"result": {folder: effect if isinstance(effect, str) else "OK"}}
+
+    def run_refresh(self, *rels, desktop="KDE", told=True):
+        said = []
+        with mock.patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": desktop}), \
+                mock.patch.object(ctl.rc, "call", self.rc_call), \
+                mock.patch.object(ctl, "notify", lambda text, quiet=False: said.append(text)), \
+                mock.patch.object(ctl, "_tell_file_managers", return_value=told) as tell:
+            code = ctl.refresh({"Work": (self.mount, list(rels))})
+        return code, said[0], tell
+
+    def test_a_file_stands_for_its_folder_and_changes_are_counted(self):
+        def change():
+            os.remove(os.path.join(self.root, "Docs", "old.txt"))
+            for name in ("a", "b"):
+                open(os.path.join(self.root, "Docs", name), "w").close()
+        self.server["Docs"] = change
+        code, said, told = self.run_refresh("Docs/old.txt")
+        self.assertEqual((code, self.calls), (0, [{"dir": "Docs"}]))
+        self.assertEqual(said, '"Docs" read again from the server. New: 2. Gone: 1.')
+        told.assert_called_once_with([os.path.join(self.root, "Docs")])
+
+    def test_the_top_of_the_mount_is_asked_with_no_folder(self):
+        code, said, _ = self.run_refresh("")
+        self.assertEqual((code, self.calls), (0, [{}]))       # dir="" would be "file does not exist"
+        # nothing counted is not said as "nothing changed": an expired listing is already the new one
+        self.assertEqual(said, '"{0}" read again from the server.'.format(os.path.basename(self.root)))
+
+    def test_a_folder_removed_on_the_server_is_found_through_its_parent(self):
+        os.makedirs(os.path.join(self.root, "Docs", "Gone"))
+        # rclone lists the missing folder as empty; the parent no longer has it
+        self.server["Docs"] = lambda: os.rmdir(os.path.join(self.root, "Docs", "Gone"))
+        code, said, _ = self.run_refresh("Docs/Gone")
+        self.assertEqual((code, self.calls), (0, [{"dir": "Docs/Gone"}, {"dir": "Docs"}]))
+        self.assertEqual(said, '"Docs" read again from the server. New: 0. Gone: 1. "Gone" is no longer on the server.')
+
+    def test_an_empty_folder_still_there_is_not_said_gone(self):
+        os.makedirs(os.path.join(self.root, "Docs", "Empty"))
+        code, said, _ = self.run_refresh("Docs/Empty")
+        self.assertEqual(code, 0)
+        self.assertNotIn("no longer", said)
+
+    def test_a_refusal_is_said_and_fails(self):
+        self.server["Docs"] = "permission denied"
+        code, said, told = self.run_refresh("Docs")
+        self.assertEqual(code, 1)
+        self.assertEqual(said, "Could not read again from the server: Work/Docs: permission denied")
+        told.assert_not_called()
+
+    def test_press_f5_unless_dolphin_was_told(self):
+        hint = "Press F5 in the file manager to see the changes."
+        self.assertIn(hint, self.run_refresh("Docs", desktop="GNOME")[1])             # nobody listens
+        self.assertNotIn(hint, self.run_refresh("Docs", desktop="KDE")[1])            # Dolphin lists it again
+        self.assertIn(hint, self.run_refresh("Docs", desktop="KDE", told=False)[1])   # no gdbus: not told
+
+    def test_dolphin_is_told_with_an_address_gdbus_reads_as_one_string(self):
+        seen = []
+        def run(command, **kw):
+            seen.append(command)
+            return types.SimpleNamespace(returncode=0)
+        with mock.patch.object(ctl.host, "which", return_value="/usr/bin/gdbus"), mock.patch.object(ctl.host, "run", run):
+            self.assertTrue(ctl._tell_file_managers(["/home/a/My 'odd' folder"]))
+        self.assertEqual(seen[0][-2:], ["org.kde.KDirNotify.FilesAdded", "'file:///home/a/My%20%27odd%27%20folder'"])
+        with mock.patch.object(ctl.host, "which", return_value=None):
+            self.assertFalse(ctl._tell_file_managers(["/home/a"]))
 
 
 def entry(path, size=10):

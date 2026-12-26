@@ -175,7 +175,7 @@ def menu_labels():
     """Right-click menu texts in the interface language, for the file manager plugins (None in English)."""
     if LANGUAGE == "en":
         return None
-    return {"keep": tr("Always keep on this device"), "free": tr("Free up space"), "first": tr("Upload first"),
+    return {"refresh": tr("Refresh folder"), "keep": tr("Always keep on this device"), "free": tr("Free up space"), "first": tr("Upload first"),
             "back": tr("Upload last"), "hold": tr("Hold upload"), "release": tr("Release upload"),
             "always-first": tr("Always upload this first"), "always-hold": tr("Always hold this"),
             "forget": tr("Forget rule for this"), "share": tr("Create public link") + "…"}

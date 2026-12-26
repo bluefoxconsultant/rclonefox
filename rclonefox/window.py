@@ -17,7 +17,8 @@ from PyQt6.QtWidgets import (
 
 from .i18n import tr
 from . import i18n
-from . import APP_NAME, GUIDE_URL, __version__, cachescan, config, conflicts, host, mounts as mountlib, pins, power, rc, store
+from . import (APP_NAME, GUIDE_URL, __version__, cachescan, config, conflicts, host, mounts as mountlib, online, pins,
+               power, rc, store)
 from .dialogs import (FreeSpaceDialog, MountDialog, NextcloudDialog, PinsDialog, RulesDialog,
                       ScanDialog, SettingsDialog, warn)
 from .discovery import discover, reachable
@@ -106,7 +107,7 @@ class MainWindow(QMainWindow):
         self._conflict_busy = set()
         self._conflict_skip = {}        # mount name -> paths we renamed ourselves ("keep both")
         self._bases = {}                # mount name -> {path: fingerprint of the remote copy it was cached from}
-        self.nextcloud_mounts = set()
+        self.services = {}          # mount name -> online.Service, for the file manager menus
         self._failed_uploads = {}       # mount name -> paths whose last upload try failed
         self._errors_ack = {}           # mount name -> error count the user has dismissed
         self._stop_work = threading.Event()
@@ -1524,7 +1525,9 @@ class MainWindow(QMainWindow):
                 continue
             data_dir, meta_dir = self.cache_dirs(name) if self.states[name].snap else (None, None)
             mounts.append({"name": name, "root": os.path.abspath(m.mountpoint), "data": data_dir or "",
-                           "nextcloud": name in self.nextcloud_mounts,
+                           "nextcloud": getattr(self.services.get(name), "key", "") == "nextcloud",
+                           "service": getattr(self.services.get(name), "name", ""),
+                           "actions": online.labels(self.services[name]) if name in self.services else [],
                            "meta": meta_dir or "",
                            "queued": sorted(q["name"] for q in self.states[name].queue)})
         kept = sorted(os.path.join(os.path.abspath(self.mounts[p["mount"]].mountpoint), p.get("path", "")).rstrip("/")
@@ -1917,15 +1920,20 @@ class MainWindow(QMainWindow):
         self.run(work, finished)
 
     def _detect_kinds(self):
-        """Find out which mounts are Nextcloud accounts (they can make share links)."""
+        """Find out which service each mount is on (what it offers beyond the mount: links, share options)."""
         targets = [(n, (m.source or "").partition(":")[0]) for n, m in self.mounts.items() if m.source]
 
         def work():
-            return {n for n, remote in targets if remote and mountlib.is_nextcloud(mountlib.remote_config(remote))}
+            found = {}
+            for n, remote in targets:
+                service = online.service_of(mountlib.remote_config(remote)) if remote else None
+                if service:
+                    found[n] = service
+            return found
 
         def finished(found, error):
-            if not error and found != self.nextcloud_mounts:
-                self.nextcloud_mounts = found
+            if not error and found != self.services:
+                self.services = found
                 self._export_overlay_state()
 
         self.run(work, finished)

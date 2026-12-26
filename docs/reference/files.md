@@ -73,7 +73,7 @@ file manager.
 | `pid`, `start` | Process ID of the rclonefox that wrote the file and its start time (clock ticks since boot, from `/proc/<pid>/stat`). The plugins use both to tell whether that rclonefox is still running. |
 | `lang` | Interface language code. |
 | `labels` | Texts of the right-click menu entries in the interface language (`null` in English, where the plugins use their built-in texts). |
-| `mounts` | One object per mount that has a mount point: `name`, `root` (mount point), `data` (rclone's cache folder for the mount), `meta` (its metadata folder), `nextcloud` (whether the mount can make public links), `queued` (paths waiting to upload, relative to the root). |
+| `mounts` | One object per mount that has a mount point: `name`, `root` (mount point), `data` (rclone's cache folder for the mount), `meta` (its metadata folder), `nextcloud` (whether the mount is a Nextcloud account, kept for plugins of earlier versions), `service` (name of the storage service, shown as the heading of its entries), `actions` (what the service offers for one item: pairs of action and menu text, such as `["open-online", "Open in Nextcloud"]`; the plugins show only the four actions they know), `queued` (paths waiting to upload, relative to the root). |
 | `pins` | Absolute paths of the files and folders kept on this device. |
 
 While the rclonefox that wrote the file is running, the "waiting to upload" emblem comes from
@@ -86,7 +86,7 @@ Folder: `/run/user/<uid>/` (created by the system, mode 0700, emptied at logout 
 
 | Path | Purpose |
 |---|---|
-| `rclonefox.sock` | The running window listens here for a second launch and for clipboard requests from `rclonefox share`. See [Command line](command-line.md#how-a-second-launch-talks-to-the-running-instance). The Flatpak build keeps this socket in its own runtime folder, `app/io.github.bluefoxconsultant.rclonefox/`. |
+| `rclonefox.sock` | The running window listens here for a second launch and for clipboard requests from `rclonefox share` and `rclonefox copy-link` on X11. See [Command line](command-line.md#how-a-second-launch-talks-to-the-running-instance). The Flatpak build keeps this socket in its own runtime folder, `app/io.github.bluefoxconsultant.rclonefox/`. |
 | `rclonefox/` (0700) | Folder for the mounts' remote-control sockets. Created by systemd through `RuntimeDirectory=rclonefox` in the mount units. |
 | `rclonefox/rclone-<name>.sock` | Remote-control socket of one mount. Created by rclone when the mount starts. A file left over from a crash is removed by the unit before the next start. |
 | `rclone-<name>.sock` | Where older units, written before the `rclonefox/` folder was introduced, keep their socket. They continue to work with the native install. |

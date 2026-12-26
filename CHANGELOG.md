@@ -4,10 +4,51 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+### Added
+- **Refresh folder** at the top of the file-manager menus, and the command `refresh`: reads a folder
+  again from the remote, for files added or deleted elsewhere. Mounts keep folder listings for
+  1000 hours, and most remotes (Nextcloud and other WebDAV servers, S3, SFTP…) do not report their
+  changes, so until now those never showed up. The notification says what appeared and disappeared, and when a folder is no
+  longer on the server; Dolphin lists the folder again by itself.
+- File-manager menus (Dolphin, GNOME Files, Thunar) end with what the storage service offers for
+  one selected item, under the service's name:
+  - **Open in Nextcloud / Google Drive / OneDrive**: the item's page on the website.
+  - **Copy internal link**: the address of that page, which opens only for people who already
+    have access.
+  - **Create public link…** now also on Google Drive, OneDrive, Dropbox, Box, pCloud and S3 (a
+    signed link valid for 7 days), through rclone, after a confirmation.
+  - **Share options…** for Nextcloud: list, create, change and remove public links (rights,
+    password, expiry date, file drop) and shares with people and groups of the server.
+- Commands `open-online`, `copy-link` and `share-options`.
+- Nextcloud's rules for links are read from the server before anything is asked: a required
+  password sends the menu entry to Share options… and cannot be unticked there; a default or
+  maximum link life is said in the question, given as a date in the notification, and set (or
+  capped) in Share options….
+- Nextcloud's limit on new shares is explained ("Try again in a few minutes") instead of "status 429".
+
+### Changed
+- In Dolphin and GNOME Files the four upload-queue entries are greyed out when nothing under the
+  selection is waiting to upload, which is most of the time. They stay available while rclonefox
+  is not running, as the queue is then unknown.
+- New mounts keep folder listings for 5 minutes (rclone's default) instead of 1000 hours, except on
+  Google Drive, OneDrive and Dropbox, which announce their changes to rclone. On the others
+  (Nextcloud and other WebDAV servers, S3, B2, SFTP, FTP, SMB, pCloud and Box) files added or deleted elsewhere never showed. Existing mounts keep their flags.
+- Messages with a link are whole sentences in every language ("Internal link copied to the
+  clipboard: …"), and the public link of Dropbox, Box, pCloud, OneDrive and Google Drive is no
+  longer called "new" when the service may have given back an existing one.
+- `overlay.json` lists, for each mount, its service and the actions offered with their menu text;
+  the Dolphin plugin and the GNOME Files extension build those entries from it. State written by an
+  earlier version still gives the Nextcloud public link.
+
 ### Fixed
 - Dolphin plugins installed by a distribution package are found in Qt's own plugin folder, not
   only in `/usr/lib/qt6/plugins` (Arch). On Fedora and openSUSE (`/usr/lib64`) and Debian
   (multiarch folder), rclonefox took them for missing and offered to build them again.
+- On Wayland, links from the file-manager menu (**Copy internal link**, **Create public link…**)
+  were said to be copied but never reached the clipboard: KWin refuses the copy to a program the
+  user has not just clicked in, and the rclonefox window in the tray is one. They are now copied by
+  `wl-copy` (wl-clipboard), which needs no window, and read back before the notification says
+  "copied". Without wl-clipboard the link is shown, and no longer claimed to be copied.
 
 ## 0.7.0 – 2026-12-17
 

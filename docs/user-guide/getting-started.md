@@ -17,6 +17,8 @@ Optional:
 - `openssl`: needed to create public links on a Nextcloud mount.
 - `notify-send` (libnotify): notifications for actions started from a file manager or the command
   line.
+- `wl-copy` and `wl-paste` (wl-clipboard): on Wayland, needed to put links on the clipboard from
+  the file-manager menu.
 - NetworkManager and UPower: needed for the automatic pause on a metered connection or on battery.
 - g++, Qt 6 and KDE Frameworks 6 headers: to build the Dolphin plugins. The `nautilus-python`
   package: for the GNOME Files extension.

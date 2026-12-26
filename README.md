@@ -26,7 +26,8 @@ mount; rclonefox talks to those services, shows what they are doing, and lets yo
   Wasabi, any S3-compatible storage, SFTP, WebDAV, SMB and FTP.
 - **Tray icon and compact panel** showing the state at a glance; colours and behaviour are yours to set.
 - **File managers**: status emblems and a right-click menu in Dolphin; right-click menus in Thunar
-  and GNOME Files.
+  and GNOME Files: refresh a folder from the server, keep or free files, steer uploads, links and
+  sharing.
 - **Seven languages**: English, French, Spanish, German, Brazilian Portuguese, Italian, Simplified Chinese.
 
 | | |

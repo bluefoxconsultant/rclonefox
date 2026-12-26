@@ -7,7 +7,8 @@ rclonefox is a PyQt6 application of about 7,000 lines of Python, plus two small 
 Dolphin and a Python extension for Nautilus. It needs Python 3.11 or newer and has no
 dependencies beyond PyQt6 (with QtSvg) and the programs it drives: `rclone` (1.68 or newer),
 `systemctl`, `journalctl`, `fusermount3` or `fusermount`, and optionally `ssh-keygen`,
-`ssh-keyscan`, `openssl` and `notify-send`. The Flatpak build also uses `flatpak-spawn`, `gdbus`
+`ssh-keyscan`, `openssl`, `notify-send`, and `wl-copy` and `wl-paste` for links on Wayland
+(`ctl.to_clipboard`). The Flatpak build also uses `flatpak-spawn`, `gdbus`
 (for the Background portal) and, on the host, `sh` and `find`.
 
 License: GPL-3.0-or-later. Copyright Blue Fox.
@@ -89,7 +90,9 @@ All modules are in `rclonefox/`.
 | `conflicts.py` | Detects queued uploads whose remote copy changed underneath them (`check`) and implements "Keep both". |
 | `pins.py` | "Always keep on this device": reads pinned files through the mount to cache them and keep them recently used. |
 | `mounts.py` | Writing, editing and removing mount units; `systemctl`; listing remotes; creating and testing remotes; obscuring and revealing passwords; SFTP host keys. |
-| `nextcloud.py` | Nextcloud Login Flow v2 with its redirect and host checks; public share links through the OCS API. |
+| `nextcloud.py` | Nextcloud Login Flow v2 with its redirect and host checks; an item's file id (WebDAV `PROPFIND`); shares through the OCS API: links, people and groups, their rights, password and expiry; the people search. |
+| `online.py` | Which service a remote is on and what it offers for one item (open on the website, internal link, public link, share options); the addresses for Google Drive and OneDrive (rclone `operations/stat`, Microsoft Graph); public links through rclone's `operations/publiclink`. |
+| `sharedialog.py` | The share options window of one Nextcloud item, opened by `rclonefox share-options`. |
 | `services.py` | The storage services the wizard offers, as a table of `Service` and `Field` records, and the address checks. Adding a service is adding an entry. |
 | `power.py` | Metered network and battery state from NetworkManager and UPower over D-Bus. |
 | `ctl.py` | The command-line actions; start at login (an autostart file natively, the Background portal in the Flatpak build); building, installing and removing the Dolphin plugins. |
@@ -349,7 +352,7 @@ list.
 | Client | Sends | Server does |
 |---|---|---|
 | A second `rclonefox` without an action | Connects (300 ms timeout), disconnects, exits 0. | Shows and raises the window. |
-| `rclonefox share` | `copy:<url>\n`, then closes. | Puts the text on the clipboard. |
+| `rclonefox share`, `copy-link`, `share-options`, on X11 | `copy:<url>\n`, then closes. | Puts the text on the clipboard. |
 
 The server reads when the client disconnects. An empty message means "show the window". The server
 is closed at the very start of shutdown.
@@ -384,8 +387,8 @@ Rules for code:
   catalogue, and the test suite and CI run it too, so a new text needs an entry in each of them.
 
 The command-line help is not translated. The file-manager menus get their texts from the running
-rclonefox through `overlay.json` (`labels`), except Thunar, whose entries are written once at
-install time.
+rclonefox through `overlay.json` (`labels`, and each mount's `actions` with their text), except
+Thunar, whose entries are written once at install time.
 
 ## File-manager integrations
 

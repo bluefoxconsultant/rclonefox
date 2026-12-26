@@ -41,6 +41,7 @@ Answers are checked before use. Queue items without a string `name`, an `id` and
 |---|---|---|---|
 | `vfs/queue-set-expiry` | `id`, `expiry` | 4 s | Every queue change: first, back, hold, release, reorder, rules, conflict holds, restore after restart. One call per file. |
 | `core/bwlimit` | `rate` | 4 s | Set the upload limit, pause and resume. |
+| `vfs/refresh` | `dir`, or nothing for the top of the mount (`dir` set to an empty text answers "file does not exist") | 120 s | Refresh folder (`rclonefox refresh`). The answer has `result`, one entry per folder: `OK` or the reason. A folder removed on the remote can answer `OK` and is then listed as empty (measured with rclone 1.74). |
 | `operations/about` | `fs` | 45 s | Space used and free on the remote. Asked when a mount first answers, after it restarts, and every 15 minutes. |
 | `operations/stat` | `fs`, `remote`, `opt` | 60 s | Conflict check: does the folder exist on the remote? Asked before listing it, because listing a missing folder makes rclone count and log an error of its own. |
 | `operations/list` | `fs`, `remote`, `opt` | 90 s | Conflict check: sizes and modification times of the files in one folder on the remote. |

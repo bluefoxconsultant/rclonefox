@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Command-line actions on files and folders inside a mount (used by the Dolphin menu)."""
 import os
+import posixpath
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 from .i18n import tr
-from . import APP_ID, APP_NAME, cachescan, host, config, i18n, mounts as mountlib, nextcloud, rc
+from . import APP_ID, APP_NAME, cachescan, host, config, i18n, mounts as mountlib, nextcloud, online, rc
 from .discovery import discover
 from .util import human_size, instance_socket, plain, plural
 
@@ -14,7 +16,8 @@ ACTIONS = {"first": tr("moved to the front of the upload queue"), "back": tr("mo
            "hold": tr("held back from uploading"), "release": tr("released for upload")}
 RULES = {"always-first": "first", "always-hold": "hold", "forget": None}
 CACHE = ("keep", "free")
-ALL_ACTIONS = list(ACTIONS) + list(RULES) + list(CACHE) + ["share"]
+REFRESH = "refresh"
+ALL_ACTIONS = [REFRESH] + list(ACTIONS) + list(RULES) + list(CACHE) + list(online.ACTIONS)
 AUTOSTART = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
                          "autostart", "rclonefox.desktop")
 
@@ -129,9 +132,15 @@ def run(action, paths, quiet=False, yes=False):
 
     if action == "free":
         return free(cfg, per_mount, quiet)
+    if action == REFRESH:
+        return refresh(per_mount, quiet)
 
-    if action == "share":
+    if action == online.SHARE:
         return share(per_mount, quiet, yes)
+    if action in (online.OPEN, online.COPY):
+        return web_link(per_mount, action, quiet)
+    if action == online.OPTIONS:
+        return share_options(per_mount, quiet)
 
     done = skipped = 0
     errors = []
@@ -149,6 +158,99 @@ def run(action, paths, quiet=False, yes=False):
     notify(f"{plural(done, 'file')} {ACTIONS[action]}." if done else
            tr("Nothing there is waiting to upload.") if action != "release" else tr("Nothing there is held."), quiet)
     return 0
+
+
+def _entries(mount, folder):
+    try:
+        return set(os.listdir(os.path.join(mount.mountpoint, folder)))
+    except OSError:
+        return set()
+
+
+def _tell_file_managers(paths):
+    """Ask Dolphin (and every KDE program showing these folders) to list them again. True if asked.
+
+    A mount gives no change events, so a file manager would keep showing the old listing.
+    """
+    if not host.which("gdbus"):
+        return False
+    told = True
+    for path in paths:
+        try:
+            told = host.run(["gdbus", "emit", "--session", "--object-path", "/", "--signal",
+                             "org.kde.KDirNotify.FilesAdded", repr(Path(path).as_uri())],
+                            timeout=10, stdin=subprocess.DEVNULL).returncode == 0 and told
+        except (OSError, subprocess.SubprocessError):
+            told = False
+    return told
+
+
+def refresh(per_mount, quiet=False):
+    """Read folders again from the remote, for changes made elsewhere (on the website, another computer).
+
+    A mount keeps the listing of a folder for a long time (--dir-cache-time), and a service that does
+    not report its changes (Nextcloud and other WebDAV servers, S3, SFTP) shows nothing new until then.
+    A selected file stands for the folder it is in. Files waiting to upload stay listed.
+    """
+    added = gone = 0
+    done, errors, vanished = [], [], []
+
+    def read_again(m, f):
+        """Refresh one folder and count what changed in it. None, or rclone's reason."""
+        nonlocal added, gone
+        path = os.path.join(m.mountpoint, f)
+        if path in done:
+            return None
+        before = _entries(m, f)
+        # rclone takes the top of the mount only as "no folder named": dir="" is "file does not exist"
+        answer = (rc.call(m, "vfs/refresh", {"dir": f} if f else {}, timeout=120).get("result") or {}).get(f, "OK")
+        if answer != "OK":
+            return answer
+        after = _entries(m, f)
+        added, gone = added + len(after - before), gone + len(before - after)
+        done.append(path)
+        return None
+
+    for m, rels in per_mount.values():
+        # sorted, a folder comes after the folders above it
+        folders = sorted({rel if os.path.isdir(os.path.join(m.mountpoint, rel)) else posixpath.dirname(rel)
+                          for rel in rels})
+        for f in folders:
+            try:
+                error = read_again(m, f)
+                if f and (error == "file does not exist" or (error is None and not _entries(m, f))):
+                    # rclone lists a folder removed on the server as empty, and its parent still shows it:
+                    # the parent says whether it is still there
+                    parent = posixpath.dirname(f)
+                    if read_again(m, parent) is None and posixpath.basename(f) not in _entries(m, parent):
+                        vanished.append(posixpath.basename(f))
+                        error = None
+                        if os.path.join(m.mountpoint, f) in done:
+                            done.remove(os.path.join(m.mountpoint, f))
+            except rc.RcError as e:
+                errors.append(f"{m.name}: {e}")
+                continue
+            if error:
+                errors.append(f"{m.name}/{f}: {error}" if f else f"{m.name}: {error}")
+    told = _tell_file_managers(done) if done else False
+    texts = []
+    if done:
+        if len(done) == 1:
+            texts.append(tr("\"{0}\" read again from the server.").format(os.path.basename(done[0].rstrip("/")) or done[0]))
+        else:
+            texts.append(tr("{0} read again from the server.").format(plural(len(done), "folder")))
+        # counted from the listing the mount had: once it has expired, that listing is already
+        # the new one, so a count of nothing does not prove that nothing changed
+        if added or gone:
+            texts.append(tr("New: {0}. Gone: {1}.").format(added, gone))
+    texts += [tr("\"{0}\" is no longer on the server.").format(name) for name in vanished]
+    kde = "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper().split(":")
+    if done and not (kde and told):
+        texts.append(tr("Press F5 in the file manager to see the changes."))    # only KDE programs listen for the call
+    if errors:
+        texts.append(tr("Could not read again from the server: ") + "; ".join(errors))
+    notify(" ".join(texts), quiet)
+    return 1 if errors else 0
 
 
 def free(cfg, per_mount, quiet=False):
@@ -193,7 +295,42 @@ def free(cfg, per_mount, quiet=False):
 
 
 def to_clipboard(text):
-    """Hand text to the running rclonefox window, which owns a clipboard. False if it is not running."""
+    """Put text on the clipboard. True only when it is there.
+
+    On Wayland a program may set the clipboard only just after the user typed or clicked in one of
+    its own windows. The menu entry is clicked in the file manager, so the running rclonefox window
+    is refused there, without an error (KWin cancels the copy). wl-copy, from wl-clipboard, goes
+    through the desktop's clipboard-manager protocol instead and stays behind to hold the text after
+    this command has ended; the clipboard is read back before saying it was copied. On X11 the
+    running window, which owns a clipboard, keeps it.
+    """
+    if os.environ.get("WAYLAND_DISPLAY"):
+        return _wl_copy(text)
+    return _to_window(text)
+
+
+def _wl_copy(text):
+    """Copy with wl-copy on the host, then check with wl-paste. False if wl-clipboard is missing."""
+    if not host.which("wl-copy"):
+        return False
+    data = text.encode()
+    try:
+        # the text goes in through the input: a command line can be read by other programs.
+        # wl-copy leaves a helper holding the clipboard: its output is not waited for, and in the
+        # sandbox it must not be ended with rclonefox (no --watch-bus)
+        if host.run(["wl-copy"], input=data, capture_output=False, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL, timeout=10, watch_bus=False).returncode != 0:
+            return False
+        if not host.which("wl-paste"):
+            return True
+        back = host.run(["wl-paste", "--no-newline"], stdin=subprocess.DEVNULL, timeout=10)
+        return back.returncode == 0 and back.stdout == data
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _to_window(text):
+    """Hand text to the running rclonefox window (X11). False if it is not running."""
     import socket
     try:
         with socket.socket(socket.AF_UNIX) as s:
@@ -205,44 +342,123 @@ def to_clipboard(text):
         return False
 
 
-def share(per_mount, quiet=False, yes=False):
-    """Create (or reuse) a public Nextcloud link for one file or folder and put it on the clipboard.
-
-    Reusing a link changes nothing, so it is not asked about. Making a new one publishes the
-    file or the whole folder, so the user confirms first (yes=True skips the question).
-    """
+def _one_item(per_mount, quiet):
     items = [(m, rel) for m, rels in per_mount.values() for rel in rels]
     if len(items) != 1:
-        notify(tr("Choose one file or folder to share."), quiet)
+        notify(tr("Choose one file or folder."), quiet)
+        return None, None
+    return items[0]
+
+
+def share(per_mount, quiet=False, yes=False):
+    """Create (or reuse) a public link for one file or folder and put it on the clipboard.
+
+    On Nextcloud an existing link is reused, which changes nothing, so it is not asked about.
+    Making a new one publishes the file or the whole folder, so the user confirms first
+    (yes=True skips the question). Other services make the link through rclone.
+    """
+    mount, rel = _one_item(per_mount, quiet)
+    if mount is None:
         return 1
-    mount, rel = items[0]
-    remote, _, sub = (mount.source or "").partition(":")
+    name = os.path.basename(rel) or mount.name
+    what = tr("this folder and everything in it") if online.is_folder(mount, rel) else tr("this file")
     try:
-        settings = mountlib.remote_config(remote)
-        if not mountlib.is_nextcloud(settings):
-            notify(tr("{0} is not a Nextcloud account, so it cannot make share links.").format(mount.name), quiet)
+        service = online.service_of_mount(mount)
+        if service is None or online.SHARE not in service.actions:
+            notify(tr("{0} cannot make public links.").format(mount.name), quiet)
             return 1
-        server, base = nextcloud.split_dav_url(settings["url"])
-        path = "/".join(p for p in (base, sub.strip("/"), rel) if p)
-        login, password = settings.get("user", ""), mountlib.reveal(settings["pass"])
-        url, created = nextcloud.existing_share(server, login, password, path), False
-        if not url:
-            folder = os.path.isdir(os.path.join(mount.mountpoint, rel))
-            what = tr("this folder and everything in it") if folder else tr("this file")
-            if not yes and not confirm(
-                    tr("Create public link"),
-                    tr("Make \"{0}\" public?\n\nAnyone who gets the link will be able to open {1} without signing in. The link has no password and does not expire. You can remove it later in Nextcloud.").format(os.path.basename(rel) or mount.name, what),
-                    tr("Create public link")):
+        if not service.folder_links and online.is_folder(mount, rel):
+            notify(tr("{0} can make public links to files only, not to folders.").format(service.name), quiet)
+            return 1
+        if service.key == "nextcloud":
+            server, login, password, path = online.nextcloud_account(mount, rel)
+            # a refusal must not read as "no link yet": that would make a second one
+            # only a view-only link without a password is reused: an edit or file-drop link is not what was asked
+            links = [s for s in nextcloud.shares(server, login, password, path) if s["type"] == nextcloud.LINK and s["url"]
+                     and s["permissions"] & ~nextcloud.SHARE == nextcloud.READ and not s["protected"]]
+            link, created = (links[0] if links else None), False
+            if link is None:
+                rules = nextcloud.share_rules(server, login, password)
+                if rules["password"]:
+                    notify(tr("This Nextcloud server requires a password on public links. Use Share options… to create one."), quiet)
+                    return 1
+                life = (tr("The link has no password and stops working after {0}.").format(plural(rules["expire_days"], "day"))
+                        if rules["expire_days"] else tr("The link has no password and does not expire."))
+                if not yes and not confirm(
+                        tr("Create public link"),
+                        tr("Make \"{0}\" public?\n\nAnyone who gets the link will be able to open {1} without signing in. {2} You can remove it later in Nextcloud.").format(name, what, life),
+                        tr("Create public link")):
+                    notify(tr("No link was created."), quiet)
+                    return 1
+                link, created = nextcloud.add_share(server, login, password, path, nextcloud.LINK, nextcloud.READ), True
+            url, expires = link["url"], link["expires"]
+        else:
+            if service.link_expires:
+                question = tr("Make \"{0}\" public?\n\nAnyone who gets the link will be able to open {1} without signing in, until the link stops working in 7 days.").format(name, what)
+            elif service.link_scope == "organization":
+                question = tr("Share \"{0}\" by link?\n\nAnyone in your organization who gets the link will be able to open {1}. If it already has such a link, that one is given back. You can remove it later in {2}.").format(name, what, service.name)
+            else:
+                question = tr("Make \"{0}\" public?\n\nAnyone who gets the link will be able to open {1} without signing in. If it already has a public link, that one is given back. You can remove it later in {2}.").format(name, what, service.name)
+            if service.link_edit:
+                question += " " + tr("With this link they can also change it, not only open it.")
+            if service.link_password:
+                question += " " + tr("The link asks for the password set for this account in rclone's settings.")
+            if not yes and not confirm(tr("Create public link"), question, tr("Create public link")):
                 notify(tr("No link was created."), quiet)
                 return 1
-            url, created = nextcloud.create_share(server, login, password, path), True
-    except (nextcloud.SignInError, RuntimeError, KeyError, OSError) as e:
+            url, created, expires = online.public_link(mount, rel, service), None, ""   # new or given back: rclone does not say
+    except (nextcloud.SignInError, online.OnlineError, RuntimeError, KeyError, OSError, subprocess.SubprocessError) as e:
         notify(tr("Could not create a share link: {0}").format(e), quiet)
         return 1
     copied = to_clipboard(url)
-    notify((tr("New public link") if created else tr("Existing public link"))
-           + (tr(" copied to the clipboard: ") if copied else ": ") + url, quiet)
+    if created is None:
+        text = (tr("Public link copied to the clipboard: {0}") if copied else tr("Public link: {0}")).format(url)
+    elif created:
+        text = (tr("New public link copied to the clipboard: {0}") if copied else tr("New public link: {0}")).format(url)
+    else:
+        text = (tr("Existing public link copied to the clipboard: {0}") if copied else tr("Existing public link: {0}")).format(url)
+    notify(text + ("\n" + tr("It stops working on {0}.").format(expires) if expires else ""), quiet)
     return 0
+
+
+def web_link(per_mount, action, quiet=False):
+    """Open the item on the service's website, or put its internal link on the clipboard."""
+    mount, rel = _one_item(per_mount, quiet)
+    if mount is None:
+        return 1
+    try:
+        url = online.web_link(mount, rel)
+    except (online.OnlineError, OSError, subprocess.SubprocessError) as e:
+        notify(tr("Could not find it on the service: {0}").format(e), quiet)
+        return 1
+    if action == online.OPEN:
+        if online.open_in_browser(url):
+            return 0
+        notify(tr("No web browser could be started. The address is: ") + url, quiet)
+        return 1
+    copied = to_clipboard(url)
+    notify((tr("Internal link copied to the clipboard: {0}") if copied else tr("Internal link: {0}")).format(url)
+           + "\n" + tr("It opens only for people who already have access."), quiet)
+    return 0
+
+
+def share_options(per_mount, quiet=False):
+    """The window that lists and changes the shares of one Nextcloud file or folder."""
+    mount, rel = _one_item(per_mount, quiet)
+    if mount is None:
+        return 1
+    try:
+        account = online.nextcloud_account(mount, rel)
+        service = online.service_of_mount(mount)
+    except (online.OnlineError, nextcloud.SignInError, RuntimeError, KeyError, OSError, subprocess.SubprocessError) as e:
+        notify(tr("Could not open the share options: {0}").format(e), quiet)
+        return 1
+    if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
+        notify(tr("The share options need a desktop session."), quiet)
+        return 1
+    from . import sharedialog
+    return sharedialog.show(account, os.path.basename(rel) or mount.name, online.is_folder(mount, rel),
+                            service.name if service else "Nextcloud", to_clipboard)
 
 
 def _portal_autostart(enabled):
