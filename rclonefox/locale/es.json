@@ -736,7 +736,6 @@
   "\"{0}\" read again from the server.": "«{0}» leído de nuevo desde el servidor.",
   "{0} read again from the server.": "{0} leídas de nuevo desde el servidor.",
   "New: {0}. Gone: {1}.": "Nuevos: {0}. Desaparecidos: {1}.",
-  "No item was added or removed.": "No se añadió ni se quitó ningún elemento.",
   "Could not read again from the server: ": "No se pudo leer de nuevo desde el servidor: ",
   "\"{0}\" is no longer on the server.": "«{0}» ya no está en el servidor.",
   "Press F5 in the file manager to see the changes.": "Pulse F5 en el gestor de archivos para ver los cambios."

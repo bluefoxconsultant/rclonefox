@@ -71,9 +71,9 @@ desktop notification (through `notify-send`, when that program is installed).
 **`refresh PATH...`** reads folders again from the remote, for changes made somewhere else: on the
 service's website, on another computer, by another program. A mount keeps the listing of a folder
 for a while (`--dir-cache-time`). Google Drive, OneDrive and Dropbox report their changes to
-rclone, but Nextcloud and other WebDAV servers, S3, SFTP, FTP and SMB do not: there a new or deleted
-file shows only once the listing has expired (5 minutes in the mounts rclonefox makes for them,
-1000 hours in mounts made before), or after a refresh.
+rclone; on the others (Nextcloud and other WebDAV servers, S3, B2, SFTP, FTP, SMB, pCloud and Box) a new or deleted file shows
+only once the listing has expired (5 minutes in the mounts rclonefox makes for them, 1000 hours in
+mounts made before), or after a refresh.
 
 - A folder is read again (that folder, not the folders inside it). A file stands for the folder it
   is in. The mount's root reads the top of the mount.
@@ -84,11 +84,13 @@ file shows only once the listing has expired (5 minutes in the mounts rclonefox 
   longer there, the result says so: "\"Drafts\" is no longer on the server."
 - KDE programs showing the folders, Dolphin among them, are told to list them again
   (`org.kde.KDirNotify.FilesAdded` on the session bus, through `gdbus`). GNOME Files and Thunar do
-  not listen for it: outside KDE, when something changed, the result adds "Press F5 in the file
-  manager to see the changes."
+  not listen for it: outside KDE, and in KDE when `gdbus` is missing, the result adds "Press F5 in
+  the file manager to see the changes."
 
 The result says how many items appeared and disappeared, for example "\"Docs\" read again from the
-server. New: 2. Gone: 1." Exit status: 0; 1 when a folder could not be read again (the mount's
+server. New: 2. Gone: 1." The count compares with the listing the mount had; when that listing had
+already expired, the mount has read the folder again by itself and the changes are not counted, so
+no count is given rather than "nothing changed". Exit status: 0; 1 when a folder could not be read again (the mount's
 remote control could not be reached, or rclone refused, with its reason).
 
 ### Queue actions

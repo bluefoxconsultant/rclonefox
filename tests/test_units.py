@@ -25,7 +25,7 @@ class UnitText(unittest.TestCase):
         self.assertIn("--rc-no-auth", text)
 
     def test_folder_listings_follow_whether_the_remote_reports_its_changes(self):
-        for backend in ("webdav", "s3", "sftp", "ftp", "smb"):       # nothing announced: rclone's 5 minutes
+        for backend in ("webdav", "s3", "sftp", "ftp", "smb", "b2", "pcloud", "box"):   # not announced: rclone's 5 minutes
             flags = mounts.default_flags("W", backend)
             self.assertIn("--dir-cache-time 5m", flags, backend)
             self.assertEqual(sum(f.startswith("--dir-cache-time") for f in flags), 1)

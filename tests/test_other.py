@@ -255,14 +255,14 @@ class Refresh(unittest.TestCase):
             effect()
         return {"result": {folder: effect if isinstance(effect, str) else "OK"}}
 
-    def run_refresh(self, *rels, desktop="KDE"):
+    def run_refresh(self, *rels, desktop="KDE", told=True):
         said = []
         with mock.patch.dict(os.environ, {"XDG_CURRENT_DESKTOP": desktop}), \
                 mock.patch.object(ctl.rc, "call", self.rc_call), \
                 mock.patch.object(ctl, "notify", lambda text, quiet=False: said.append(text)), \
-                mock.patch.object(ctl, "_tell_file_managers") as told:
+                mock.patch.object(ctl, "_tell_file_managers", return_value=told) as tell:
             code = ctl.refresh({"Work": (self.mount, list(rels))})
-        return code, said[0], told
+        return code, said[0], tell
 
     def test_a_file_stands_for_its_folder_and_changes_are_counted(self):
         def change():
@@ -278,7 +278,8 @@ class Refresh(unittest.TestCase):
     def test_the_top_of_the_mount_is_asked_with_no_folder(self):
         code, said, _ = self.run_refresh("")
         self.assertEqual((code, self.calls), (0, [{}]))       # dir="" would be "file does not exist"
-        self.assertIn("No item was added or removed.", said)
+        # nothing counted is not said as "nothing changed": an expired listing is already the new one
+        self.assertEqual(said, '"{0}" read again from the server.'.format(os.path.basename(self.root)))
 
     def test_a_folder_removed_on_the_server_is_found_through_its_parent(self):
         os.makedirs(os.path.join(self.root, "Docs", "Gone"))
@@ -301,21 +302,22 @@ class Refresh(unittest.TestCase):
         self.assertEqual(said, "Could not read again from the server: Work/Docs: permission denied")
         told.assert_not_called()
 
-    def test_outside_kde_the_notification_says_to_press_f5(self):
+    def test_press_f5_unless_dolphin_was_told(self):
         hint = "Press F5 in the file manager to see the changes."
-        self.server["Docs"] = lambda: open(os.path.join(self.root, "Docs", "new"), "w").close()
-        self.assertIn(hint, self.run_refresh("Docs", desktop="GNOME")[1])
-        self.server["Docs"] = lambda: open(os.path.join(self.root, "Docs", "newer"), "w").close()
-        self.assertNotIn(hint, self.run_refresh("Docs", desktop="KDE")[1])     # Dolphin lists it again by itself
-        self.server["Docs"] = None
-        self.assertNotIn(hint, self.run_refresh("Docs", desktop="GNOME")[1])   # nothing changed, nothing to see
+        self.assertIn(hint, self.run_refresh("Docs", desktop="GNOME")[1])             # nobody listens
+        self.assertNotIn(hint, self.run_refresh("Docs", desktop="KDE")[1])            # Dolphin lists it again
+        self.assertIn(hint, self.run_refresh("Docs", desktop="KDE", told=False)[1])   # no gdbus: not told
 
     def test_dolphin_is_told_with_an_address_gdbus_reads_as_one_string(self):
         seen = []
-        with mock.patch.object(ctl.host, "which", return_value="/usr/bin/gdbus"), \
-                mock.patch.object(ctl.host, "run", lambda command, **kw: seen.append(command)):
-            ctl._tell_file_managers(["/home/a/My 'odd' folder"])
+        def run(command, **kw):
+            seen.append(command)
+            return types.SimpleNamespace(returncode=0)
+        with mock.patch.object(ctl.host, "which", return_value="/usr/bin/gdbus"), mock.patch.object(ctl.host, "run", run):
+            self.assertTrue(ctl._tell_file_managers(["/home/a/My 'odd' folder"]))
         self.assertEqual(seen[0][-2:], ["org.kde.KDirNotify.FilesAdded", "'file:///home/a/My%20%27odd%27%20folder'"])
+        with mock.patch.object(ctl.host, "which", return_value=None):
+            self.assertFalse(ctl._tell_file_managers(["/home/a"]))
 
 
 def entry(path, size=10):

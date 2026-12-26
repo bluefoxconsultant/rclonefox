@@ -736,7 +736,6 @@
   "\"{0}\" read again from the server.": "\"{0}\" riletto dal server.",
   "{0} read again from the server.": "{0} rilette dal server.",
   "New: {0}. Gone: {1}.": "Nuovi: {0}. Spariti: {1}.",
-  "No item was added or removed.": "Nessun elemento aggiunto o rimosso.",
   "Could not read again from the server: ": "Impossibile rileggere dal server: ",
   "\"{0}\" is no longer on the server.": "\"{0}\" non è più sul server.",
   "Press F5 in the file manager to see the changes.": "Premi F5 nel file manager per vedere le modifiche."

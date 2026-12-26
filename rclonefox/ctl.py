@@ -168,19 +168,21 @@ def _entries(mount, folder):
 
 
 def _tell_file_managers(paths):
-    """Ask Dolphin (and every KDE program showing these folders) to list them again.
+    """Ask Dolphin (and every KDE program showing these folders) to list them again. True if asked.
 
     A mount gives no change events, so a file manager would keep showing the old listing.
     """
     if not host.which("gdbus"):
-        return
+        return False
+    told = True
     for path in paths:
         try:
-            host.run(["gdbus", "emit", "--session", "--object-path", "/", "--signal",
-                      "org.kde.KDirNotify.FilesAdded", repr(Path(path).as_uri())],
-                     timeout=10, stdin=subprocess.DEVNULL)
+            told = host.run(["gdbus", "emit", "--session", "--object-path", "/", "--signal",
+                             "org.kde.KDirNotify.FilesAdded", repr(Path(path).as_uri())],
+                            timeout=10, stdin=subprocess.DEVNULL).returncode == 0 and told
         except (OSError, subprocess.SubprocessError):
-            pass
+            told = False
+    return told
 
 
 def refresh(per_mount, quiet=False):
@@ -230,18 +232,20 @@ def refresh(per_mount, quiet=False):
                 continue
             if error:
                 errors.append(f"{m.name}/{f}: {error}" if f else f"{m.name}: {error}")
-    if done:
-        _tell_file_managers(done)
+    told = _tell_file_managers(done) if done else False
     texts = []
     if done:
         if len(done) == 1:
             texts.append(tr("\"{0}\" read again from the server.").format(os.path.basename(done[0].rstrip("/")) or done[0]))
         else:
             texts.append(tr("{0} read again from the server.").format(plural(len(done), "folder")))
-        texts.append(tr("New: {0}. Gone: {1}.").format(added, gone) if added or gone
-                     else tr("No item was added or removed."))
+        # counted from the listing the mount had: once it has expired, that listing is already
+        # the new one, so a count of nothing does not prove that nothing changed
+        if added or gone:
+            texts.append(tr("New: {0}. Gone: {1}.").format(added, gone))
     texts += [tr("\"{0}\" is no longer on the server.").format(name) for name in vanished]
-    if (added or gone or vanished) and "KDE" not in os.environ.get("XDG_CURRENT_DESKTOP", "").upper().split(":"):
+    kde = "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper().split(":")
+    if done and not (kde and told):
         texts.append(tr("Press F5 in the file manager to see the changes."))    # only KDE programs listen for the call
     if errors:
         texts.append(tr("Could not read again from the server: ") + "; ".join(errors))

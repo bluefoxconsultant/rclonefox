@@ -133,8 +133,8 @@ Notes:
 
 - **Refresh folder** reads only the folder itself, not the folders inside it: refresh a subfolder
   from inside it. Dolphin shows the new listing at once; in GNOME Files and Thunar, press F5
-  afterwards. The notification says what changed, for example "\"Docs\" read again from the
-  server. New: 2. Gone: 1.", and says so when a folder was deleted on the server.
+  afterwards (the notification reminds you). It says what changed, for example "\"Docs\" read
+  again from the server. New: 2. Gone: 1.", and says so when a folder was deleted on the server.
 - **Free up space** from a file manager works while the mount runs. Files rclone has open, files
   waiting to upload and files kept on the device (inside a kept folder) are skipped. The
   notification says what was freed and what was kept, for example "Freed 1.2 GiB from 85 files.

@@ -287,16 +287,18 @@ def rc_socket(remote):
     return f"unix://%t/{SOCKET_DIR}/rclone-{_slug(remote)}.sock"
 
 
-# Remotes that do not tell rclone what changed on them (rclone backend features: ChangeNotify false).
-# Kept 1000 hours, a folder listing would never show what was added or deleted elsewhere (on the
-# website, another computer); 5 minutes is rclone's own default. The others announce their changes.
-NO_CHANGE_NOTICE = ("webdav", "s3", "sftp", "ftp", "smb")
+# Remotes that tell rclone what changed on them (rclone backend features: ChangeNotify), so a
+# folder listing can be kept long. On every other remote (WebDAV and Nextcloud, S3, B2, SFTP, FTP,
+# SMB, pCloud, Box...) a listing kept 1000 hours would never show what was added or deleted
+# elsewhere; they get 5 minutes, rclone's own default. Too short on a remote that does announce
+# changes only costs a few more listings.
+CHANGE_NOTICE = ("drive", "onedrive", "dropbox")
 SHORT_DIR_CACHE = "--dir-cache-time 5m"
 
 
 def default_flags(remote, backend):
     flags = list(DEFAULT_FLAGS) + ["--rc", f"--rc-addr {rc_socket(remote)}", "--rc-no-auth"]
-    if backend in NO_CHANGE_NOTICE:
+    if backend not in CHANGE_NOTICE:
         flags = [SHORT_DIR_CACHE if f.split()[0] == "--dir-cache-time" else f for f in flags]
     if backend == "sftp":
         flags.append("--sftp-idle-timeout 5m")

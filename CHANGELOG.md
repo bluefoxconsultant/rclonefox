@@ -7,8 +7,8 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 ### Added
 - **Refresh folder** at the top of the file-manager menus, and the command `refresh`: reads a folder
   again from the remote, for files added or deleted elsewhere. Mounts keep folder listings for
-  1000 hours, and Nextcloud, WebDAV, S3 and SFTP do not report their changes, so until now those
-  never showed up. The notification says what appeared and disappeared, and when a folder is no
+  1000 hours, and most remotes (Nextcloud and other WebDAV servers, S3, SFTP…) do not report their
+  changes, so until now those never showed up. The notification says what appeared and disappeared, and when a folder is no
   longer on the server; Dolphin lists the folder again by itself.
 - File-manager menus (Dolphin, GNOME Files, Thunar) end with what the storage service offers for
   one selected item, under the service's name:
@@ -30,9 +30,9 @@ Notable changes in each release. The format follows [Keep a Changelog](https://k
 - In Dolphin and GNOME Files the four upload-queue entries are greyed out when nothing under the
   selection is waiting to upload, which is most of the time. They stay available while rclonefox
   is not running, as the queue is then unknown.
-- New mounts of Nextcloud and other WebDAV servers, S3, SFTP, FTP and SMB keep folder listings for
-  5 minutes (rclone's default) instead of 1000 hours: those remotes do not announce changes, so
-  files added or deleted elsewhere never showed. Existing mounts keep their flags.
+- New mounts keep folder listings for 5 minutes (rclone's default) instead of 1000 hours, except on
+  Google Drive, OneDrive and Dropbox, which announce their changes to rclone. On the others
+  (Nextcloud and other WebDAV servers, S3, B2, SFTP, FTP, SMB, pCloud and Box) files added or deleted elsewhere never showed. Existing mounts keep their flags.
 - Messages with a link are whole sentences in every language ("Internal link copied to the
   clipboard: …"), and the public link of Dropbox, Box, pCloud, OneDrive and Google Drive is no
   longer called "new" when the service may have given back an existing one.
