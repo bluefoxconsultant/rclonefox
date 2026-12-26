@@ -111,7 +111,8 @@ class MainWindow(QMainWindow):
         self.backends = {}              # mount name -> rclone backend type of its remote (webdav, drive...)
         self._trackers = {}             # mount name -> autorefresh.Tracker
         self._auto_busy = set()         # mounts with a pass of autorefresh under way
-        self._last_busy = {}            # mount name -> time.monotonic() something last waited or moved there
+        self._last_busy = {}            # mount name -> time.monotonic() something was last due or moving there
+        self._sweeps = autorefresh.load_done()      # mount name -> when its last whole-mount pass ended
         self._failed_uploads = {}       # mount name -> paths whose last upload try failed
         self._errors_ack = {}           # mount name -> error count the user has dismissed
         self._stop_work = threading.Event()
@@ -547,7 +548,7 @@ class MainWindow(QMainWindow):
                 self._fill_activity()
             self._transfers_finished(name, [e["path"] for e in fresh if not e["error"]])
             self._settle_errors(name, st, fresh)
-        if snap.ok and (st.queue or snap.stats.get("transferring")):
+        if snap.ok and autorefresh.queue_busy(st.queue, snap.stats):
             self._last_busy[name] = time.monotonic()
         if snap.ok:
             left = self._capture_order.get(name)
@@ -1964,16 +1965,18 @@ class MainWindow(QMainWindow):
             try:
                 kinds = mountlib.list_remotes()
             except (RuntimeError, OSError):
-                kinds = {}
+                return found, None          # not known this time: what was known stays
             return found, {n: kinds[r] for n, r in targets if r in kinds}
 
         def finished(result, error):
             if error:
                 return
             found, backends = result
-            if backends != self.backends:
+            if backends is not None and backends != self.backends:
+                for n in set(backends) | set(self.backends):
+                    if backends.get(n) != self.backends.get(n):
+                        self._trackers.pop(n, None)     # a tracker knows whether its remote announces changes
                 self.backends = backends
-                self._trackers.clear()      # each tracker knows whether its remote announces changes
             if found != self.services:
                 self.services = found
                 self._export_overlay_state()
@@ -1999,12 +2002,13 @@ class MainWindow(QMainWindow):
             st = self.states.get(name)
             if name in self._auto_busy or name in self._quiet or not (st and st.snap and st.snap.ok):
                 continue
-            minutes, hours = autorefresh.settings_for(self.cfg, name)
+            minutes, hours, own = autorefresh.settings_for(self.cfg, name)
             tracker = self._trackers.get(name)
             if tracker is None or tracker.mount is not mount:
-                tracker = self._trackers[name] = autorefresh.Tracker(mount, self.backends.get(name, ""))
+                tracker = self._trackers[name] = autorefresh.Tracker(mount, self.backends.get(name, ""),
+                                                                     self._sweeps.get(name))
             in_use = tracker.in_use_due(minutes)
-            sweep = tracker.sweep_due(hours) and self._idle(name)
+            sweep = tracker.sweep_due(hours, own) and self._idle(name)
             if not (in_use or sweep):
                 continue
             folders = autorefresh.folders_in_use(name, self.cfg.get("pins"), getattr(self.scans.get(name), "entries", None),
@@ -2029,6 +2033,9 @@ class MainWindow(QMainWindow):
                     return
                 changed, done = result
                 if done:
+                    self._sweeps[name] = tracker.sweep_done
+                    autorefresh.save_done(name, tracker.sweep_done)
+                if done and tracker.sweep_ok:
                     self.say(tr("{0}: whole mount read again from the server, {1}. Changed: {2}.").format(
                         name, plural(tracker.sweep_read, "folder"), tracker.sweep_changed))
                 elif changed:

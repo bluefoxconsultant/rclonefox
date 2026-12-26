@@ -45,16 +45,22 @@ itself, in two ways:
   device](cache-and-space.md#always-keep-on-this-device), and the folders of the files opened or
   transferred in the last 24 hours (at most 30). Few folders, read often.
 - **The whole mount**, at the second interval: every folder, one after the other at a gentle pace
-  (a few a second), and only while the mount is idle: nothing has waited to upload or moved for
-  three minutes. It stops as soon as uploads start and goes on later from where it was. It
-  remembers up to 20,000 folders per mount. The status bar says when it is done, for example
-  "Work: whole mount read again from the server, 1,250 folders. Changed: 3.".
+  (a few a second), and only while the mount is idle: nothing has been due to upload or moved for
+  three minutes (held files, and files waiting to try again later, do not count). It stops as soon
+  as uploads start and goes on later from where it was. It reads at most 20,000 folders per mount,
+  nearest the top first. The time of the last pass is kept, so restarting rclonefox does not bring
+  the next one sooner. The status bar says when it is done, for example "Work: whole mount read
+  again from the server, 1,250 folders. Changed: 3.".
 
-A folder whose content changed since it was last read is announced to the file managers: Dolphin
-shows the new listing at once. Neither runs while uploads are [paused automatically](problems-and-conflicts.md#automatic-pause)
+A folder whose list of items changed since it was last read (an item added, deleted or renamed)
+is announced to the file managers: Dolphin shows the new listing at once. A file changed in place
+under the same name is not noticed this way; Refresh folder, or opening the file, shows it. Neither runs while uploads are [paused automatically](problems-and-conflicts.md#automatic-pause)
 on a metered connection or on battery. Google Drive, OneDrive and Dropbox tell rclone what changed
 on them: their folders in use are only compared, without asking the server, and they get no
-whole-mount pass. Each mount can have its own intervals in [Mount options](accounts.md#mount-options).
+whole-mount pass. On storage billed for each listing (Amazon S3 and other S3-compatible storage,
+Backblaze B2, Google Cloud Storage, Azure Blob, Swift) the whole-mount pass runs only when the
+mount has its own interval for it. A folder rclone does not manage to read (a time-out on a very
+large folder) is passed over and tried again next time. Each mount can have its own intervals in [Mount options](accounts.md#mount-options).
 
 **Start at login in the Flatpak build.** A Flatpak program cannot write into the desktop's
 autostart folder. When you tick the box and press **OK**, rclonefox asks the desktop to start it

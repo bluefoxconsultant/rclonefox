@@ -115,9 +115,65 @@ class Tracking(unittest.TestCase):
 
     def test_a_kept_file_is_skipped_and_its_folder_read(self):
         t = autorefresh.Tracker(self.mount, "webdav")
-        self.server["Docs/a.txt"] = "is a file"
+        self.server["Docs/a.txt"] = "invalid argument"       # rclone's answer for a file (1.76.1)
         self.assertEqual(t.in_use_pass(["Docs/a.txt", "Docs"]), [])
         self.assertEqual(sorted(t.known), ["Docs"])
+        t.in_use_pass(["Docs/a.txt", "Docs"])
+        self.assertEqual([c.get("dir") for c in self.calls], ["Docs/a.txt", "Docs", "Docs"])   # not asked twice
+
+    def test_a_folder_rclone_does_not_read_does_not_stop_the_others(self):
+        t = autorefresh.Tracker(self.mount, "webdav")
+        real = self.rc_call
+        def slow(mount, method, params, timeout=4):
+            if params.get("dir") == "Docs":
+                raise autorefresh.rc.RcError("timed out")
+            return real(mount, method, params, timeout)
+        self.server["Photos"] = lambda: touch(self.root, "Photos", "new.jpg")
+        with mock.patch.object(autorefresh.rc, "call", slow):
+            self.assertEqual(t.in_use_pass(["Docs", "Photos"]), [self.path("Photos")])
+        self.assertIsNotNone(t.last_in_use)
+
+    def test_a_pass_puts_itself_aside_when_rclone_stops_answering(self):
+        t = autorefresh.Tracker(self.mount, "webdav")
+        with mock.patch.object(autorefresh.rc, "call", side_effect=autorefresh.rc.RcError("connection refused")):
+            changed, done = t.sweep_step(pause=0)
+            self.assertFalse(done)
+            self.assertEqual(list(t.pending), [""])     # tried again next time
+            changed, done = t.in_use_pass(["", "Docs", "Photos", "Docs/Deep"]), None
+        self.assertEqual(changed, [])
+        _, done = t.sweep_step(pause=0)
+        self.assertTrue(done)
+        self.assertTrue(t.sweep_ok)
+
+    def test_a_folder_too_slow_to_list_is_tried_once_more_then_left(self):
+        t = autorefresh.Tracker(self.mount, "webdav")
+        real = self.rc_call
+        def slow(mount, method, params, timeout=4):
+            if params.get("dir") == "Docs":
+                raise autorefresh.rc.RcError("timed out")
+            return real(mount, method, params, timeout)
+        with mock.patch.object(autorefresh.rc, "call", slow):
+            _, done = t.sweep_step(pause=0)
+        self.assertTrue(done)
+        self.assertEqual([c.get("dir", "") for c in self.calls], ["", "Photos"])
+        self.assertIn("Photos", t.known)
+
+    def test_a_top_that_cannot_be_read_is_not_a_finished_pass(self):
+        t = autorefresh.Tracker(Mount(name="Away", url="unix:///nowhere", mountpoint=self.path("missing")), "webdav")
+        changed, done = t.sweep_step(pause=0)
+        self.assertEqual((changed, done, t.sweep_ok), ([], True, False))
+
+    def test_storage_billed_per_request_gets_a_whole_pass_only_when_asked(self):
+        t = autorefresh.Tracker(self.mount, "s3")
+        self.assertFalse(t.sweep_due(6))
+        self.assertTrue(t.sweep_due(6, own=True))
+
+    def test_the_last_whole_pass_is_remembered_across_starts(self):
+        autorefresh.save_done("Work", 1234.5)
+        self.assertEqual(autorefresh.load_done().get("Work"), 1234.5)
+        t = autorefresh.Tracker(self.mount, "webdav", autorefresh.load_done().get("Work"))
+        self.assertFalse(t.sweep_due(6, now=1234.5 + 3600))
+        self.assertTrue(t.sweep_due(6, now=1234.5 + 6 * 3600))
 
     def test_remotes_that_announce_changes_are_not_asked_and_get_no_whole_pass(self):
         t = autorefresh.Tracker(self.mount, "drive")
@@ -164,8 +220,18 @@ class InUse(unittest.TestCase):
 class Settings(unittest.TestCase):
     def test_a_mount_can_have_its_own_intervals(self):
         cfg = config._repaired(dict(config.DEFAULTS, mount_refresh={"Work": {"refresh_minutes": 1, "sweep_hours": 0}}))
-        self.assertEqual(autorefresh.settings_for(cfg, "Work"), (1, 0))
-        self.assertEqual(autorefresh.settings_for(cfg, "Other"), (5, 6))
+        self.assertEqual(autorefresh.settings_for(cfg, "Work"), (1, 0, True))
+        self.assertEqual(autorefresh.settings_for(cfg, "Other"), (5, 6, False))
+
+    def test_held_files_and_later_retries_do_not_keep_a_mount_busy(self):
+        busy = autorefresh.queue_busy
+        self.assertFalse(busy([{"expiry": autorefresh.rc.HOLD}], {}))     # held by hand, a rule or a conflict
+        self.assertFalse(busy([{"expiry": 300}], {}))                       # waiting to try again later
+        self.assertTrue(busy([{"expiry": 10}], {}))                         # just saved: write-back delay
+        self.assertTrue(busy([{"expiry": 0}], {}))                          # due now
+        self.assertTrue(busy([{"expiry": 30, "uploading": True}], {}))
+        self.assertTrue(busy([], {"transferring": [{"name": "a"}]}))
+        self.assertFalse(busy([], {}))
 
     def test_hand_edits_are_repaired(self):
         cfg = dict(config.DEFAULTS, refresh_minutes=-4, sweep_hours=float("inf"),

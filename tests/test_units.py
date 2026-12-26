@@ -81,6 +81,20 @@ class RoundTrip(unittest.TestCase):
         path.write_text("[Service]\nExecStart=/usr/bin/rclone mount Work: /mnt/work --vfs-cache-mode full\n")
         self.assertIsNone(discovery.parse_unit(path))
 
+    def test_saving_unchanged_options_writes_nothing_unless_the_file_is_older(self):
+        folder = Path(tempfile.mkdtemp(dir=SCRATCH))
+        flags = mounts.default_flags("Work", "webdav")
+        (folder / "rclone-work.service").write_text(unit())
+        with mock.patch.object(mounts, "UNIT_DIR", folder):
+            old, new = mounts.updated_text("rclone-work.service", "Work:", flags)
+            self.assertEqual(old, new)
+            self.assertNotEqual(*mounts.updated_text("rclone-work.service", "Work:", flags + ["--buffer-size 16M"]))
+            self.assertNotEqual(*mounts.updated_text("rclone-work.service", "Work:Docs", flags))
+            # a unit from before the socket line: saving it brings the line in, so it counts as a change
+            (folder / "rclone-work.service").write_text(
+                "".join(l for l in unit().splitlines(keepends=True) if not l.startswith("ExecStartPre=/usr/bin/rm")))
+            self.assertNotEqual(*mounts.updated_text("rclone-work.service", "Work:", flags))
+
     def test_edit_keeps_typed_percent_literal(self):
         self.assertEqual(mounts.source_for_edit("Work:50%% off"), "Work:50% off")
         self.assertEqual(mounts.source_for_edit("%h/data"), "%h/data")       # a hand-written unit's own specifier

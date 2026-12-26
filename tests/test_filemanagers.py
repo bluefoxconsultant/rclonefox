@@ -52,8 +52,18 @@ class MenusFollowUpdates(unittest.TestCase):
         tree.getroot().remove(ours[-1])                                   # an entry this version added
         tree.write(fm.THUNAR_FILE)
         self.assertEqual(fm.refresh_installed(LAUNCHER), ["Thunar"])
-        self.assertEqual(self.names(), ["Open terminal here"] + [label for _a, label, _i, _m in fm.THUNAR_ACTIONS])
+        # the action taken out stays out
+        self.assertEqual(self.names(), ["Open terminal here"] + [label for _a, label, _i, _m in fm.THUNAR_ACTIONS[:-1]])
         self.assertEqual(fm.refresh_installed(LAUNCHER), [])
+
+    def test_actions_the_user_took_out_are_not_put_back(self):
+        fm.install_thunar(LAUNCHER)
+        tree = ET.parse(fm.THUNAR_FILE)
+        for a in [a for a in tree.getroot().findall("action") if fm._ours(a)][:2]:
+            tree.getroot().remove(a)
+        tree.write(fm.THUNAR_FILE)
+        self.assertEqual(fm.refresh_installed(LAUNCHER), [])
+        self.assertEqual(len(self.names()), len(fm.THUNAR_ACTIONS) - 2)
 
     def test_a_moved_launcher_is_followed(self):
         fm.install_thunar("/opt/old/rclonefox")

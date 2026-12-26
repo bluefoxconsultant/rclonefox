@@ -34,7 +34,7 @@ A missing file, or a missing key, means the default.
 | `pause_on_battery` | boolean | `false` | Pause uploads while UPower reports the machine is on battery. |
 | `check_conflicts` | boolean | `true` | When a file enters the queue, compare it with the remote and hold it if the remote copy changed in the meantime. |
 | `refresh_minutes` | integer | `5` | Read the folders in use again from the server this often. `0` turns it off. Limited to 0–1440. See [Reading folders again](../user-guide/preferences.md#reading-folders-again-from-the-server). |
-| `sweep_hours` | integer | `6` | Read every folder of each mount again, while the mount is idle, this often. `0` turns it off. Limited to 0–168. |
+| `sweep_hours` | integer | `6` | Read every folder of each mount again, while the mount is idle, this often. `0` turns it off. Limited to 0–168. Not applied to storage billed per request (S3, B2, Google Cloud Storage, Azure Blob, Swift): only a mount's own `sweep_hours` in `mount_refresh` turns it on there. When each mount's last pass ended is kept in `~/.local/share/rclonefox/whole-mount-passes.json`. |
 | `mount_refresh` | object | `{}` | A mount's own intervals: mount name → `{"refresh_minutes": …, "sweep_hours": …}`. A key left out follows the setting above. |
 | `endpoints` | list of objects | `[]` | Remote-control servers that are not found from systemd units. See [Endpoints](#endpoints). |
 | `rules` | list of objects | `[]` | Priority rules. See [Rules](#rules). |

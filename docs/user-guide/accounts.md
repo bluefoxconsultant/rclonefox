@@ -323,7 +323,7 @@ What each flag does in detail is in rclone's own documentation (`rclone mount --
 | **Options:** | One rclone flag per line. |
 | **Start this mount when I log in** | Enables or disables the service. |
 | **Its own intervals for reading folders again from the server** | Unticked, the mount follows the [preferences](preferences.md#reading-folders-again-from-the-server). Ticked, its own **Folders in use, every:** and **Whole mount, when it is idle, every:** (0 is **Never**). Saved as soon as you press **OK**, without restarting the mount. |
-| **Restart the mount now to apply the changes** | Ticked by default. Unticked, the changes apply at the next restart. When the remote path and the options are unchanged, nothing is written and the mount is not restarted. |
+| **Restart the mount now to apply the changes** | Ticked by default. Unticked, the changes apply at the next restart. When saving would leave the service file exactly as it is, nothing is written and the mount is not restarted; to apply options saved earlier without a restart, use **Mount > Restart mount**. |
 
 Rules for the options:
 

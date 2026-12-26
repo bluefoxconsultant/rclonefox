@@ -11,35 +11,56 @@ Two passes, each with its own interval (preferences, or a mount's own settings):
 - folders in use: the top of the mount, the folders kept on this device, and the folders of files
   opened or transferred lately. Few folders, read again often.
 - the whole mount, one folder after the other at a gentle pace, and only while the mount is idle
-  (nothing waiting or moving): it stops as soon as uploads start and goes on later from where it
-  was. Not on Google Drive, OneDrive and Dropbox, which tell rclone what changed on them.
+  (nothing due to upload or moving): it stops as soon as uploads start and goes on later from where
+  it was. Not on Google Drive, OneDrive and Dropbox, which tell rclone what changed on them, and on
+  storage billed per request (S3 and the like) only when the mount has its own interval for it.
 
-A folder whose content differs from the last time it was read is announced to the file managers
-(Dolphin lists it again by itself), so changes show without pressing F5.
+A folder whose list of names differs from the last time it was read is announced to the file
+managers (Dolphin lists it again by itself), so added, deleted and renamed items show without F5.
+A file changed in place under the same name is not noticed.
 """
 import collections
+import json
 import os
 import posixpath
 import time
 
 from . import rc
 from .mounts import CHANGE_NOTICE
+from .store import DATA_DIR
+from .util import private_dir, write_private
 
 IN_USE_HOURS = 24        # a file opened or transferred this recently makes its folder one "in use"
-IN_USE_LIMIT = 30        # at most this many folders in use per mount (besides the top and kept folders)
-MAX_FOLDERS = 20000      # a whole-mount pass remembers at most this many folders
+IN_USE_LIMIT = 30        # at most this many recent folders, and this many kept items, per mount
+MAX_FOLDERS = 20000      # a whole-mount pass reads at most this many folders, nearest the top first
 SWEEP_PAUSE = 0.2        # seconds between two folders of a whole-mount pass
 STEP_SECONDS = 45        # one step of a whole-mount pass; the next one goes on from there
-IDLE_SECONDS = 180       # a mount is idle once nothing has waited or moved for this long
+IDLE_SECONDS = 180       # a mount is idle once nothing has been due to upload or moved for this long
+DUE_SOON = 30            # seconds: a queued file due this soon keeps the mount busy
+FAILURES = 3             # a pass puts itself aside after this many folders in a row rclone did not read
 GONE = "file does not exist"
+# Storage that bills each listing: a whole-mount pass there only when the mount asks for it
+PER_REQUEST = ("s3", "b2", "gcs", "azureblob", "swift", "oos", "qingstor")
+DONE_PATH = DATA_DIR / "whole-mount-passes.json"     # mount name -> time.time() its last pass ended
 
 
 def settings_for(cfg, name):
-    """(minutes between passes over the folders in use, hours between whole-mount passes); 0 is never."""
+    """(minutes between passes over the folders in use, hours between whole-mount passes, and whether
+    those hours are the mount's own); 0 is never."""
     own = (cfg.get("mount_refresh") or {}).get(name) or {}
     minutes = own.get("refresh_minutes", cfg.get("refresh_minutes", 0))
     hours = own.get("sweep_hours", cfg.get("sweep_hours", 0))
-    return int(minutes or 0), int(hours or 0)
+    return int(minutes or 0), int(hours or 0), "sweep_hours" in own
+
+
+def queue_busy(queue, stats):
+    """True while something is uploading or due to upload within DUE_SOON seconds (a file just saved
+    waits --vfs-write-back first). Held files and files waiting to try again later do not count: a
+    mount with one held file would otherwise never be idle."""
+    if (stats or {}).get("transferring"):
+        return True
+    # a held file's expiry is a billion seconds away (rc.HOLD)
+    return any(q.get("uploading") or q.get("expiry", 0) <= DUE_SOON for q in queue or ())
 
 
 def folders_in_use(mount_name, pins, entries, activity, now=None, hours=IN_USE_HOURS, limit=IN_USE_LIMIT):
@@ -66,8 +87,27 @@ def folders_in_use(mount_name, pins, entries, activity, now=None, hours=IN_USE_H
         if p.get("mount") == mount_name:
             path = str(p.get("path", "")).strip("/")
             kept += [path, posixpath.dirname(path)] if path else [""]
-    wanted = [""] + kept + recent
+    wanted = [""] + list(dict.fromkeys(kept))[:limit * 2] + recent
     return list(dict.fromkeys(f.strip("/") for f in wanted))
+
+
+def load_done():
+    try:
+        data = json.loads(DONE_PATH.read_text())
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in data.items() if isinstance(k, str) and isinstance(v, (int, float))} \
+        if isinstance(data, dict) else {}
+
+
+def save_done(name, when):
+    done = load_done()
+    done[name] = when
+    try:
+        private_dir(DATA_DIR)
+        write_private(DONE_PATH, json.dumps(done))
+    except OSError:
+        pass                    # only means a pass may come sooner after the next start
 
 
 class Tracker:
@@ -76,15 +116,19 @@ class Tracker:
     Used by one background job at a time.
     """
 
-    def __init__(self, mount, backend=""):
+    def __init__(self, mount, backend="", sweep_done=None):
         self.mount = mount
         self.notices = backend in CHANGE_NOTICE     # rclone already keeps these listings up to date
-        self.known = {}                 # folder -> frozenset of the names in it
+        self.per_request = backend in PER_REQUEST
+        self.known = {}                 # folder -> (hash of its names, names of the folders in it)
+        self.not_folders = set()        # kept items that are files: not asked again
         self.pending = collections.deque()
         self.sweep_started = None       # time.time() of the pass under way, or None
-        self.sweep_done = None          # time.time() the last whole-mount pass ended
-        self.sweep_read = 0             # folders read in the pass under way
+        self.sweep_done = sweep_done    # time.time() the last whole-mount pass ended
+        self.sweep_ok = True            # False when the last pass could not even read the top of the mount
+        self.sweep_read = 0             # folders read in the pass under way (or the last one)
         self.sweep_changed = 0
+        self._retried = set()           # folders of the pass under way already tried twice
         self.last_in_use = None         # time.time() of the last pass over the folders in use
 
     # -- reading ---------------------------------------------------------
@@ -92,20 +136,21 @@ class Tracker:
         return os.path.join(self.mount.mountpoint, rel) if rel else self.mount.mountpoint
 
     def _list(self, rel):
-        """(names, sub-folders) as the mount shows the folder now; None if it is not a folder."""
-        names, subs = set(), []
+        """(what the folder holds, sub-folders) as the mount shows it now; None if not a folder."""
+        names, subs = [], []
         try:
             with os.scandir(self._path(rel)) as it:
                 for entry in it:
-                    names.add(entry.name)
+                    names.append(entry.name)
                     try:
                         if entry.is_dir(follow_symlinks=False):
-                            subs.append(posixpath.join(rel, entry.name))
+                            subs.append(entry.name)
                     except OSError:
                         pass
         except (NotADirectoryError, FileNotFoundError):
             return None
-        return frozenset(names), sorted(subs)
+        # a hash of the names: 20,000 folders of names would take a lot of memory for nothing
+        return (hash(tuple(sorted(names))), frozenset(subs)), sorted(posixpath.join(rel, s) for s in subs)
 
     def _refresh(self, rel):
         """Have the mount read the folder from the remote. None, or rclone's reason it could not."""
@@ -125,10 +170,12 @@ class Tracker:
 
         changed is True when the folder was read before (or, with baseline, listed just now from what
         the mount had) and its names differ. A folder gone from the remote is forgotten, with all
-        below it; its parent shows the change. RcError when the mount does not answer.
+        below it; its parent shows the change. RcError when rclone does not answer.
         """
+        if rel in self.not_folders:
+            return False, []
         before = self.known.get(rel)
-        if before is None and baseline and not self.notices:
+        if before is None and baseline and not self.notices and len(self.known) < MAX_FOLDERS:
             try:
                 listed = self._list(rel)
             except OSError:
@@ -138,6 +185,8 @@ class Tracker:
         if answer not in (None, "OK"):
             if answer == GONE:
                 self._forget(rel)
+            elif answer == "invalid argument":
+                self.not_folders.add(rel)   # rclone's answer for a file
             return False, []
         try:
             listed = self._list(rel)
@@ -146,21 +195,30 @@ class Tracker:
         if listed is None:
             self._forget(rel)
             return False, []
-        names, subs = listed
-        for name in (before or frozenset()) - names:
+        state, subs = listed
+        for name in (before[1] if before else frozenset()) - state[1]:
             self._forget(posixpath.join(rel, name))     # a folder gone from here, and all below it
         if rel in self.known or len(self.known) < MAX_FOLDERS:
-            self.known[rel] = names
-        return before is not None and before != names, subs
+            self.known[rel] = state
+        return before is not None and before[0] != state[0], subs
 
     # -- the two passes --------------------------------------------------
     def in_use_pass(self, folders, stop=lambda: False):
-        """Read the folders in use again. Returns the full paths of those that changed."""
-        changed = []
+        """Read the folders in use again. Returns the full paths of those that changed.
+
+        A folder rclone does not read (a timeout on a huge folder) is passed over; several in a row
+        end the pass.
+        """
+        changed, failures = [], 0
         for rel in folders:
-            if stop():
+            if stop() or failures >= FAILURES:
                 break
-            differs, _subs = self.visit(rel, baseline=True)
+            try:
+                differs, _subs = self.visit(rel, baseline=True)
+            except rc.RcError:
+                failures += 1
+                continue
+            failures = 0
             if differs:
                 changed.append(self._path(rel))
         self.last_in_use = time.time()
@@ -172,14 +230,30 @@ class Tracker:
         stop() says to put it aside (the mount got busy, the program is ending): it goes on next time.
         """
         if self.sweep_started is None:
-            self.sweep_started, self.sweep_read, self.sweep_changed = time.time(), 0, 0
+            self.sweep_started, self.sweep_read, self.sweep_changed, self.sweep_ok = time.time(), 0, 0, True
             self.pending = collections.deque([""])
-        changed = []
+            self._retried = set()
+        changed, failures = [], 0
         until = time.monotonic() + seconds
-        while self.pending and not stop() and time.monotonic() < until:
+        while self.pending and not stop() and time.monotonic() < until and failures < FAILURES:
             rel = self.pending.popleft()
-            differs, subs = self.visit(rel)
+            try:
+                differs, subs = self.visit(rel)
+            except rc.RcError:
+                failures += 1
+                if rel == "" or failures >= FAILURES:
+                    self.pending.appendleft(rel)    # rclone is not answering: try again next time
+                    break
+                if rel not in self._retried:        # a folder too slow to list: once more at the end, then left
+                    self._retried.add(rel)
+                    self.pending.append(rel)
+                continue
+            failures = 0
             self.sweep_read += 1
+            if rel == "" and rel not in self.known:
+                self.pending.clear()                # the top of the mount cannot be read from here
+                self.sweep_ok = False
+                break
             if differs:
                 changed.append(self._path(rel))
                 self.sweep_changed += 1
@@ -192,9 +266,9 @@ class Tracker:
             return changed, True
         return changed, False
 
-    def sweep_due(self, hours, now=None):
+    def sweep_due(self, hours, own=False, now=None):
         """True when a whole-mount pass is under way or the last one is older than hours."""
-        if hours <= 0 or self.notices:
+        if hours <= 0 or self.notices or (self.per_request and not own):
             return False
         if self.sweep_started is not None:
             return True

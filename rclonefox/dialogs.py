@@ -74,10 +74,6 @@ class MountDialog(QDialog):
             form.addRow(tr("Mounted at:"), QLabel(mountpoint.replace("%h", "~")))
             form.addRow(tr("Remote path:"), self.source)
             self.flags.setPlainText("\n".join(lines))
-            try:
-                self.original = (self.source.text(), mountlib.clean_flags(lines))
-            except ValueError:
-                self.original = None        # a line the editor would not accept: any OK writes the file again
             self.login.setChecked(mountlib.is_enabled(mount.unit))
             self.restart.setChecked(True)
             note = (tr("One rclone flag per line. The previous service file is kept next to it as a .bak copy. Restarting interrupts uploads in progress; queued files are kept."))
@@ -133,8 +129,15 @@ class MountDialog(QDialog):
         return {"refresh_minutes": self.refresh_every.value(), "sweep_hours": self.sweep_every.value()}
 
     def unit_changed(self):
-        """False when the service file would be written back as it is (only the intervals changed, or nothing)."""
-        return not self.mount or (self.source.text(), self.clean) != self.original
+        """False when the service file would be written back exactly as it is (only the intervals changed,
+        or nothing). An older file that saving brings up to date (its socket line) counts as changed."""
+        if not self.mount:
+            return True
+        try:
+            old, new = mountlib.updated_text(self.mount.unit, self.source.text().strip(), self.clean)
+        except (OSError, RuntimeError):
+            return True                 # update() will say what is wrong
+        return old != new
 
     def _remote_changed(self):
         name = self.remote.currentData()

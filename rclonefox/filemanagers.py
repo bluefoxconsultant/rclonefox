@@ -87,26 +87,35 @@ def _thunar_command(launcher, action, many):
     return f"{quoted} {action} -- {'%F' if many else '%f'}"
 
 
-def thunar_stale(launcher):
-    """True when our actions are installed but not as this version, in this language, would write them."""
+def _thunar_ours():
+    """{unique id: (name, command)} of our actions in Thunar's file."""
     try:
         root = ET.parse(THUNAR_FILE).getroot()
     except (OSError, ET.ParseError):
-        return False
-    have = [(a.findtext("unique-id"), a.findtext("name"), a.findtext("command"))
-            for a in root.findall("action") if _ours(a)]
-    wanted = [(_ID + action, label, _thunar_command(launcher, action, many))
-              for action, label, _icon, many in THUNAR_ACTIONS]
-    return bool(have) and have != wanted
+        return {}
+    return {a.findtext("unique-id"): (a.findtext("name"), a.findtext("command")) for a in root.findall("action") if _ours(a)}
 
 
-def install_thunar(launcher):
-    """Add (or refresh) the rclonefox actions, keeping every other custom action as it is."""
+def thunar_stale(launcher):
+    """True when some of our actions are installed but not as this version, in this language, would
+    write them. Actions the user took out are not missed: they stay out."""
+    have = _thunar_ours()
+    wanted = {_ID + action: (label, _thunar_command(launcher, action, many))
+              for action, label, _icon, many in THUNAR_ACTIONS}
+    return any(wanted.get(uid) != value for uid, value in have.items())
+
+
+def install_thunar(launcher, only=None):
+    """Add (or refresh) the rclonefox actions, keeping every other custom action as it is.
+
+    only: the unique ids to write (the ones the user kept), instead of all of them."""
     tree, existed = _thunar_tree()
     root = tree.getroot()
     for old in [a for a in root.findall("action") if _ours(a)]:
         root.remove(old)
     for action, label, icon, many in THUNAR_ACTIONS:
+        if only is not None and _ID + action not in only:
+            continue
         el = ET.SubElement(root, "action")
         fields = [("icon", icon), ("name", label), ("submenu", "rclonefox"), ("unique-id", _ID + action),
                   ("command", _thunar_command(launcher, action, many)),
@@ -175,7 +184,7 @@ def refresh_installed(launcher):
     """
     done = []
     if thunar_stale(launcher):
-        install_thunar(launcher)
+        install_thunar(launcher, only=set(_thunar_ours()))
         done.append("Thunar")
     if nautilus_stale():
         install_nautilus()
