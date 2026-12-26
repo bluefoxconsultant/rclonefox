@@ -47,5 +47,5 @@ modules:
     sources:
       - type: git
         url: https://github.com/bluefoxconsultant/rclonefox.git
-        tag: v0.7.0
-        commit: 1e2538671df77c8afed49f26920766059347327c
+        tag: v0.8.0
+        commit: 2e96d2f84db89725c3f1633dcb442547135a2e58
