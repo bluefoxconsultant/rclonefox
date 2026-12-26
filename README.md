@@ -40,7 +40,64 @@ mount; rclonefox talks to those services, shows what they are doing, and lets yo
 ## Install
 
 rclonefox needs Linux with a systemd user session, **rclone 1.68 or newer**, FUSE 3,
-Python 3.11 or newer and PyQt6. Full details: [docs/install.md](docs/install.md).
+Python 3.11 or newer and PyQt6. The packages below bring all of it. Full details:
+[docs/install.md](docs/install.md).
+
+### From the Blue Fox package repository (recommended)
+
+A signed repository for pacman, apt and dnf: import the key once, then rclonefox installs and
+updates like any other package, with the Dolphin plugins system-wide.
+
+- Repository: `https://nextcloud.bluefox.quebec/public.php/dav/files/pTRfqq6YeNSMfNB`
+- Signing key "Blue Fox - paquets Linux", fingerprint
+  `546C 47E9 6057 A946 0682  11C8 FA8D E51B 53A8 37AD`. Check it when the key is imported.
+
+#### Arch Linux, Manjaro, Garuda, EndeavourOS
+
+```sh
+U=https://nextcloud.bluefox.quebec/public.php/dav/files/pTRfqq6YeNSMfNB
+curl -fsSL $U/bluefox-paquets.asc | sudo pacman-key --add -
+sudo pacman-key --lsign-key 546C47E96057A946068211C8FA8DE51B53A837AD
+printf '\n[bluefox]\nSigLevel = Required DatabaseRequired\nServer = %s/arch/$arch\n' "$U" | sudo tee -a /etc/pacman.conf
+sudo pacman -Syu rclonefox
+```
+
+#### Debian 13, Ubuntu 26.04
+
+```sh
+U=https://nextcloud.bluefox.quebec/public.php/dav/files/pTRfqq6YeNSMfNB
+D=debian-13          # or: ubuntu-26.04
+sudo install -d /etc/apt/keyrings
+sudo curl -fsSL $U/bluefox-paquets.gpg -o /etc/apt/keyrings/bluefox-paquets.gpg
+echo "deb [signed-by=/etc/apt/keyrings/bluefox-paquets.gpg] $U/apt/$D ./" | sudo tee /etc/apt/sources.list.d/bluefox.list
+sudo apt update && sudo apt install rclonefox
+```
+
+Debian 13 and Ubuntu 26.04 ship rclone 1.60. The repository also carries the official rclone.org
+package (checked against its signed sums), which apt picks by itself.
+
+#### Fedora 44, 45
+
+```sh
+U=https://nextcloud.bluefox.quebec/public.php/dav/files/pTRfqq6YeNSMfNB
+sudo tee /etc/yum.repos.d/bluefox.repo <<EOF
+[bluefox]
+name=Blue Fox
+baseurl=$U/rpm/fedora\$releasever/
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=$U/bluefox-paquets.asc
+EOF
+sudo dnf install rclonefox
+```
+
+#### Then
+
+Start **rclonefox** from the application menu, and open Dolphin again to get the emblems and the
+right-click menu. Updates come with the system's own (`pacman -Syu`, `apt upgrade`, `dnf upgrade`).
+
+### Other ways
 
 **From source** (any distribution; installs for your user only, no root):
 
@@ -51,12 +108,11 @@ sh install.sh
 rclonefox
 ```
 
-**Arch Linux and derivatives**: `cd packaging && makepkg -si` builds and installs a package, with
-the Dolphin plugins system-wide.
+**Arch Linux, from this repository**: `cd packaging && makepkg -si` builds and installs a package.
 
-**Flatpak**: download `rclonefox-0.7.0.flatpak` from the
+**Flatpak**: download the `.flatpak` file of the latest release from the
 [releases page](https://github.com/bluefoxconsultant/rclonefox/releases) and run
-`flatpak install --user rclonefox-0.7.0.flatpak`. rclonefox is not on Flathub. See
+`flatpak install --user rclonefox-<version>.flatpak`. rclonefox is not on Flathub. See
 [docs/flatpak.md](docs/flatpak.md). The Flatpak drives rclone on your system from
 inside its sandbox; it has no file-manager integration.
 

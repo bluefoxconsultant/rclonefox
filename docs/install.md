@@ -30,6 +30,14 @@ Packages for the required parts:
 If your distribution's rclone is older than 1.68, install the current one from
 <https://rclone.org/downloads/>.
 
+## From the Blue Fox package repository
+
+The simplest way on Arch and its derivatives, Debian 13, Ubuntu 26.04 and Fedora 44 and 45: a
+signed pacman, apt and dnf repository that brings rclonefox with everything it needs (on Debian
+and Ubuntu, a current rclone too) and the Dolphin plugins, and updates it with the system. The
+commands for each distribution are in the
+[README](../README.md#from-the-blue-fox-package-repository-recommended).
+
 ## From source, for your user
 
 ```sh
