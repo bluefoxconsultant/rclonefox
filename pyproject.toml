@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rclonefox"
-version = "0.7.0"
+version = "0.8.0"
 description = "Tray app for rclone mounts: upload queue, free up space, keep on device, Dolphin integration"
 readme = "README.md"
 license = "GPL-3.0-or-later"

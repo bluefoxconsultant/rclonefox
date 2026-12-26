@@ -4,7 +4,7 @@
 #   sudo pacman -U /tmp/rclonefox-*.pkg.tar.zst
 # The package installs the Dolphin plugins system-wide, so they work without logging out.
 pkgname=rclonefox
-pkgver=0.7.0
+pkgver=0.8.0
 pkgrel=1
 pkgdesc="Tray app for rclone mounts: upload queue, free up space, keep on device, file-manager integration"
 arch=('x86_64')

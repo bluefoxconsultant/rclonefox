@@ -43,19 +43,19 @@
   <screenshots>
     <screenshot type="default">
       <caption>The upload queue of a mount, with what is uploading now</caption>
-      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.7.0/docs/screenshots/main-window.png</image>
+      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.8.0/docs/screenshots/main-window.png</image>
     </screenshot>
     <screenshot>
       <caption>Adding a storage account</caption>
-      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.7.0/docs/screenshots/wizard-services.png</image>
+      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.8.0/docs/screenshots/wizard-services.png</image>
     </screenshot>
     <screenshot>
       <caption>One mount: what is uploading, what is waiting, and the controls to reorder it</caption>
-      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.7.0/docs/screenshots/queue.png</image>
+      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.8.0/docs/screenshots/queue.png</image>
     </screenshot>
     <screenshot>
       <caption>The compact panel that opens from the tray icon</caption>
-      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.7.0/docs/screenshots/compact-panel.png</image>
+      <image>https://raw.githubusercontent.com/bluefoxconsultant/rclonefox/v0.8.0/docs/screenshots/compact-panel.png</image>
     </screenshot>
   </screenshots>
   <branding>
@@ -88,6 +88,19 @@
   </supports>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.8.0" date="2026-12-25">
+      <description>
+        <p>The storage service's own actions in the file-manager menus, and folders that show what changed elsewhere.</p>
+        <ul>
+          <li>Refresh folder: reads a folder again from the server, for files added or deleted on the website or another computer</li>
+          <li>Open on the website, Copy internal link, public links on more services, and a Share options window for Nextcloud</li>
+          <li>On Wayland, copied links really reach the clipboard (needs wl-clipboard)</li>
+          <li>New mounts of Nextcloud, WebDAV, S3, SFTP and other services that do not announce their changes show changes made elsewhere within five minutes</li>
+          <li>Upload entries of the menu are greyed out when nothing there is waiting</li>
+          <li>Dolphin plugins installed by a distribution package are found on Fedora, openSUSE and Debian</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.7.0" date="2026-12-17">
       <description>
         <p>First public release.</p>

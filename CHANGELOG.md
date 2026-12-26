@@ -2,7 +2,7 @@
 
 Notable changes in each release. The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## Unreleased
+## 0.8.0 – 2026-12-25
 
 ### Added
 - **Refresh folder** at the top of the file-manager menus, and the command `refresh`: reads a folder
