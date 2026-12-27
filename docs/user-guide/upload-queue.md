@@ -148,6 +148,56 @@ To pause or resume every mount at once, use **Pause all uploads** and
 panel. See [Tray icon and compact panel](tray-and-panel.md). The panel's **Resume uploads** gives
 each mount back the limit it had before the pause; **Resume all at full speed** removes all limits.
 
+### Pause for a while
+
+**Pause all uploads for** in the tray menu pauses every mount for **1 hour**, **8 hours** or
+**24 hours**. When the time is up, each mount goes back to the limit it had before and you get
+"Uploads resumed: The pause you set has ended." Until then "Paused until 18:30" (or "tomorrow
+18:30") shows in the tray tooltip and under the header cards.
+
+- A mount you had already paused by hand stays paused afterwards.
+- Any limit you choose for a mount meanwhile, including a pause with no end, takes it out of the
+  pause for a while: it keeps your choice.
+- The end time is kept in the settings: if rclonefox was not running when the time came, uploads
+  resume as soon as it starts again, and a mount that does not answer yet is resumed once it does.
+- If uploads are paused automatically (metered connection, battery) when the time comes, they stay
+  paused for that reason and resume when it ends; during set hours, at the limit of the period.
+
+### Slower during set hours
+
+**Settings > Preferences… > General > Limit uploads during set hours** sets a speed limit for a
+part of the day, for example 1M from 08:00 to 18:00, so that uploads leave the connection to you
+during the working day and go at full speed at night. The period may run past midnight (22:00 to
+06:00); with **Monday to Friday only**, only the periods that start on a weekday count.
+
+- The limit is for each mount, like any limit, and it is checked every 20 seconds.
+- A limit you chose for a mount wins over it, and so does a lower limit the mount has of its own
+  (`--bwlimit` in its options). Choosing **Unlimited** (or **Resume all at full speed**) during the
+  period also wins, until the period ends.
+- An automatic pause (metered connection, battery) and a pause for a while win over it too.
+- At the end of the period each mount goes back to its own limit, and the status bar says
+  "Upload schedule: its period has ended". While it applies, "Upload schedule: limit of 1M until
+  18:00" shows in the tray tooltip and under the header cards.
+
+## Upload everything now
+
+rclone holds each file saved in a mount for a short while before uploading it (`--vfs-write-back`,
+usually 5 to 30 seconds), in case it is saved again. **Upload everything now**, in the tray menu
+and in the **Queue** menu, sends every file waiting its turn at once, in the order it had. Held
+files stay held. The compact panel has an **Upload now** button for the same while files wait.
+
+When nothing of what was waiting is left to upload, you get "Everything is on the server: You can
+shut down." (with the number of held files, if any). A file still being copied into the mount
+enters the queue only once the copy ends, and rclone does not tell about it before: wait for the
+copy to finish before choosing **Upload everything now**. Files being read from the mount (a download, a video playing) do
+not count. A paused mount sends nothing until it resumes, and the limit during set hours still
+applies; the status bar says when a mount is paused.
+
+On GNOME, while files upload, rclonefox also asks the desktop to warn before logging out or
+shutting down, with the reason "Files are still uploading to the cloud." and a choice to go on
+anyway. KDE Plasma does not offer this to applications yet, so there is no warning
+there; nothing is lost either way, as rclone sends what was left the next time the mount starts.
+
 ## Priority rules
 
 Rules are standing instructions such as "PDF files always upload first" or "everything under

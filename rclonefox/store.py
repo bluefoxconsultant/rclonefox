@@ -152,7 +152,10 @@ class Wanted:
         for key in ("auto_prev", "errors_ack"):     # limit an automatic pause replaced; errors already dismissed
             if not isinstance(d.get(key), int) or isinstance(d.get(key), bool) or d[key] < 0:
                 d[key] = 0
-        d["auto_paused"] = d.get("auto_paused") is True     # rclonefox paused it itself and must lift that again
+        d["auto_paused"] = d.get("auto_paused") is True     # rclonefox limited it itself and must lift that again
+        # "no limit" chosen by hand while the upload schedule applies: the schedule leaves it alone until then
+        if not isinstance(d.get("schedule_off_until"), (int, float)) or isinstance(d.get("schedule_off_until"), bool):
+            d["schedule_off_until"] = 0
         return d
 
     def save(self):

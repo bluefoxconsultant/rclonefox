@@ -147,6 +147,7 @@ class Flyout(QWidget):
     open_window = pyqtSignal(str)       # mount to select, or "" for the window as it is
     open_folder = pyqtSignal(str)
     toggle_pause = pyqtSignal()
+    upload_now = pyqtSignal()
 
     def __init__(self, icon):
         super().__init__(None, Qt.WindowType.Dialog)
@@ -184,11 +185,15 @@ class Flyout(QWidget):
         self.recent_title = _muted(QLabel(tr("Recently uploaded")))
         self.pause = QPushButton()
         self.pause.clicked.connect(self.toggle_pause.emit)
+        self.now = QPushButton(QIcon.fromTheme("go-up"), tr("Upload now"))
+        self.now.setToolTip(tr("Send at once what waits to upload, and be told when everything is on the server"))
+        self.now.clicked.connect(self.upload_now.emit)
         full = QPushButton(QIcon.fromTheme("window-new"), tr("Open rclonefox"))
         full.setDefault(True)
         full.clicked.connect(lambda: self.open_window.emit(""))
         buttons = QHBoxLayout()
         buttons.addWidget(self.pause)
+        buttons.addWidget(self.now)
         buttons.addStretch(1)
         buttons.addWidget(full)
         lay = QVBoxLayout(self)
@@ -204,8 +209,8 @@ class Flyout(QWidget):
         lst.setFixedHeight(sum(lst.sizeHintForRow(i) for i in range(rows)) + 4 if rows else 0)
         lst.setVisible(bool(rows))
 
-    def show_state(self, pixmap, heading, detail, mounts, recent, paused):
-        """mounts: [(name, icon, text)]. recent: [(text, folder or None)]."""
+    def show_state(self, pixmap, heading, detail, mounts, recent, paused, waiting=False):
+        """mounts: [(name, icon, text)]. recent: [(text, folder or None)]. waiting: files wait to upload."""
         self.picture.setPixmap(pixmap)
         self.heading.setText(heading)
         self.detail.setText(detail)
@@ -225,6 +230,7 @@ class Flyout(QWidget):
         self._fit(self.recent)
         self.pause.setText(tr("Resume uploads") if paused else tr("Pause uploads"))
         self.pause.setIcon(QIcon.fromTheme("media-playback-start" if paused else "media-playback-pause"))
+        self.now.setVisible(waiting and not paused)
         self.adjustSize()
 
     def changeEvent(self, event):

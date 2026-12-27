@@ -45,7 +45,9 @@ boundary around it. See [security.md](security.md).
 
 - **No file-manager integration.** Dolphin, Thunar and GNOME Files cannot load anything from a
   Flatpak, so there are no emblems and no right-click menu. The File managers tab of Preferences
-  is switched off. Use the ordinary install if you want them.
+  is switched off. Use the ordinary install if you want them. The sandbox most likely also keeps
+  out Dolphin's announcement of the folders it opens, so those are read again from the server at
+  the usual interval rather than at once (not verified).
 - **Only mounts with their socket in `$XDG_RUNTIME_DIR/rclonefox/` can be reached.** Mounts made
   by rclonefox 0.7 or newer are there already. For an older mount, or one you wrote by hand, open
   Mount > Mount options… and change the remote-control line to

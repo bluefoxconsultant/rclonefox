@@ -95,7 +95,8 @@ All modules are in `rclonefox/`.
 | `online.py` | Which service a remote is on and what it offers for one item (open on the website, internal link, public link, share options); the addresses for Google Drive and OneDrive (rclone `operations/stat`, Microsoft Graph); public links through rclone's `operations/publiclink`. |
 | `sharedialog.py` | The share options window of one Nextcloud item, opened by `rclonefox share-options`. |
 | `services.py` | The storage services the wizard offers, as a table of `Service` and `Field` records, and the address checks. Adding a service is adding an entry. |
-| `power.py` | Metered network and battery state from NetworkManager and UPower over D-Bus. |
+| `power.py` | Metered network and battery state from NetworkManager and UPower over D-Bus; asking the desktop to warn before logging out while files upload (the Inhibit portal; not on Plasma, whose portal ignores it). |
+| `schedule.py` | Limits that follow the clock: reading rclone rates (`rate_bytes`), the period of the limit during set hours (`window_end`, past midnight and weekdays included), the stored pause for a while (`timed_pause`). No Qt. |
 | `ctl.py` | The command-line actions; start at login (an autostart file natively, the Background portal in the Flatpak build); building, installing and removing the Dolphin plugins. |
 | `filemanagers.py` | Thunar custom actions and the Nautilus extension: install, remove, detect. |
 | `i18n.py` | Language choice and the `tr`, `plural_word`, `number`, `decimal`, `unit`, `strftime` helpers. Imports nothing from the package. |
@@ -199,7 +200,9 @@ Reading folders again from the server (`_auto_refresh`, every minute) runs on a 
 the user asked for. One pass per mount at a time (`_auto_busy`); a tracker is used by that one task
 only. The task asks `_idle(name)` between folders, which reads `_last_busy` (set in
 `_on_snapshot` whenever the queue is not empty or something transfers), `_auto_paused` and
-`_stop_work`.
+`_stop_work`. Dolphin's `org.kde.KDirNotify.enteredDirectory` signal on the session bus
+(`_folder_opened`) queues the folder in `_opened` and starts `_auto_refresh` for that mount at
+once; a folder opened while a pass runs there is read as soon as it ends.
 
 Some dialogs start their own daemon `threading.Thread` and report back through a signal of the
 dialog (the Nextcloud sign-in, the wizard's connection test, measuring kept files). Emitting on a
@@ -291,7 +294,8 @@ rclone keeps holds, upload order and the bandwidth limit only in the running pro
 | `mine` | Paths of conflicts settled with "Upload my version", so that they are not flagged again. |
 | `started` | When the rclone process started (wall clock), to recognise the same process later. |
 | `errors_ack` | The error count the user dismissed. |
-| `auto_paused`, `auto_prev` | rclonefox paused this mount itself (metered network, battery), and the limit to return to. |
+| `auto_paused`, `auto_prev` | rclonefox paused or limited this mount itself (metered network, battery, the limit during set hours), and the limit to return to. |
+| `schedule_off_until` | Until when "Unlimited" chosen by hand wins over the limit during set hours (Unix time; 0 for no such choice). |
 
 Everything is keyed by file path, because queue ids do not carry over to a new rclone process.
 
@@ -312,10 +316,32 @@ queue from the cache. It then:
 
 After a restart the priority rules are also applied again to everything queued.
 
-**Automatic pause.** Before pausing a mount for a metered network or battery, `auto_paused` and
-`auto_prev` are written to disk. If rclonefox is killed while such a pause is in effect, the next
-start sees the flag and lifts the pause (`_lift_stale_pause`). A clean quit lifts it in
-`_end_auto_pause`.
+**Automatic limits.** `_check_power`, every 20 seconds and after the Preferences, works out what
+rclonefox sets by itself: a pause on a metered network or on battery for every mount, else the
+limit during set hours for the mounts with no `limit` set here, no `schedule_off_until` still
+running, and no lower limit of their own (`auto_prev`, or rclone's figure before the first
+automatic limit). `_apply_auto_limits` then compares each answering mount with that target: before
+the first automatic limit, `auto_paused` and `auto_prev` are written to disk; a mount whose rclone
+limit differs (it restarted) gets the target again; a flagged mount with no target any more is sent
+back to `_limit_after_auto_pause`, and keeps its flag until rclone shows that limit (a call that
+fails is sent again at the next check). If rclonefox is killed meanwhile, the next start sees the flag
+and does the same when the mount first answers (`_lift_stale_pause`). A clean quit lifts every
+automatic limit in `_end_auto_pause`.
+
+**Pause for a while.** `_pause_for` is an ordinary pause (`limit` = `1B`, remembered) plus
+`pause_until` in the settings: the end time and the mounts it paused. When the time is up,
+`_end_timed_pause` first writes each mount's `before_pause` back as its `limit` (so `_restore`
+puts that back after a mount restart), then sends it, unless an automatic pause or the schedule
+takes over; a mount stays on the list until rclone shows the limit, so one that
+does not answer yet is resumed once it does. Any other limit chosen by
+hand takes its mounts out of the list (`_leave_timed_pause`).
+
+**Upload everything now.** `_upload_now` plans a `first` over every waiting file that is not held
+(so their order is kept and every expiry is at or below 0), and notes the mounts concerned in
+`_send_wait`. `_watch_sending`, called by `refresh`, notifies once none of them has anything left
+in `vfs/queue` but held files (rclone's list of transfers is not used: it holds downloads too;
+and a file still being written is not in the queue yet, which rclone gives no way to see), and, on desktops whose portal honours it, holds a logout inhibition
+(`power.hold_logout`) while any mount that is not paused has files to send.
 
 ## Rules, conflicts and cache checks
 

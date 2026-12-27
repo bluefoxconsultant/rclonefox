@@ -52,7 +52,11 @@ Lines appear under the cards only when there is something to tell:
 - "Waiting for the first answer…" or "The mount does not answer: …".
 - "2 downloads in progress".
 - "Paused automatically: metered connection" (see
-  [automatic pause](problems-and-conflicts.md#automatic-pause)).
+  [automatic pause](problems-and-conflicts.md#automatic-pause)), "Paused until 18:30" (a
+  [pause for a while](upload-queue.md#pause-for-a-while)), or "Upload schedule: limit of 1M until
+  18:00" ([slower during set hours](upload-queue.md#slower-during-set-hours)).
+- "Read again from the server: folders in use 3 min ago, whole mount 2 h 05 min ago" (see
+  [reading folders again](preferences.md#reading-folders-again-from-the-server)).
 - "3 files in the cache could not be uploaded and are being retried".
 - "**5 files not uploaded and not in the queue**" with a **Show them** link, after a cache check
   found some. The link opens the result of the last check.
@@ -153,6 +157,7 @@ when something is waiting. See [Problems and conflicts](problems-and-conflicts.m
 | **Reorder** | | **Smallest files first**, **Largest files first**, **Grouped by file type**, **As the table is sorted now**. |
 | **Priority rules…** | | Opens the list of standing rules. |
 | **Upload speed limit** | | **Paused**, **256 KiB/s**, **1 MiB/s**, **5 MiB/s**, **20 MiB/s**, **Unlimited**, **Custom…**. |
+| **Upload everything now** | | Sends every file waiting its turn at once. |
 
 All of these are explained in [The upload queue](upload-queue.md).
 
@@ -218,7 +223,10 @@ Short messages appear at the bottom of the window for ten seconds. The most comm
 | "Cancelled: nothing was removed." | **Cancel** was pressed while **Free up local space…** was confirming files with the storage. |
 | "Keeping on this device: Projects/plan.odt" | A file marked "always keep" is being downloaded. |
 | "Kept on this device: downloaded 3 files (48.0 MiB)" | A pass over the kept files finished. |
-| "Lifted the automatic pause left on Work" | An automatic pause from an earlier run was removed. |
+| "Uploading now: 3 files." | **Upload everything now** sent the files waiting their turn. |
+| "All uploads paused until 18:30" | A pause for a while started. |
+| "Upload schedule: limit of 1M until 18:00", "Upload schedule: its period has ended" | The limit during set hours started or ended. |
+| "Work: changes on the server in 1 folder" | A folder read again from the server had changed; the file managers were told. |
 | "Select a mount in the list on the left first." | The action needs one mount selected. |
 | "Creating the mount for Work…", "Restarting rclone-work.service…", "rclone-work.service restarted", "rclone-work.service removed" | Progress and result of the Mount menu actions. |
 

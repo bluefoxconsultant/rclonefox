@@ -16,12 +16,16 @@ mount; rclonefox talks to those services, shows what they are doing, and lets yo
   speed and time left. Move files to the front or the back, hold them, release them, or reorder the
   whole queue (smallest first, by type, …).
 - **Priority rules**: "PDFs always first", "videos always held": patterns applied automatically.
-- **Speed limit and pause**, by hand or automatically on battery and on metered connections.
+- **Speed limit and pause**: by hand, for an hour, eight hours or a day, slower during set hours
+  (the working day, for example), or automatically on battery and on metered connections.
+- **Upload everything now**: what waits its turn leaves at once, and a notification says when
+  everything is on the server, so you know you can shut down.
 - **Free up local space**: removes cached copies only after the storage confirms it has each file.
 - **Always keep on this device**: chosen files and folders stay in the local cache.
 - **Check for files not uploaded**: looks through rclone's cache for anything left behind.
-- **Changes made elsewhere show up**: the folders in use are read again from the server every few
-  minutes, and each whole mount while it is idle; Dolphin is told what changed.
+- **Changes made elsewhere show up**: a folder you open in Dolphin is read again from the server at
+  once, the folders in use every few minutes, and each whole mount while it is idle; Dolphin is
+  told what changed.
 - **Problems tab**: upload errors, stalled uploads and conflicting versions, with what to do.
 - **Add storage account**: an assistant for Nextcloud (sign-in in the browser, works with SSO and
   two-factor), OneDrive, Google Drive, Dropbox, pCloud, Box, Amazon S3, Backblaze B2, Cloudflare R2,
