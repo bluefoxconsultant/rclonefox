@@ -159,7 +159,9 @@ each mount back the limit it had before the pause; **Resume all at full speed** 
 - Any limit you choose for a mount meanwhile, including a pause with no end, takes it out of the
   pause for a while: it keeps your choice.
 - The end time is kept in the settings: if rclonefox was not running when the time came, uploads
-  resume as soon as it starts again.
+  resume as soon as it starts again, and a mount that does not answer yet is resumed once it does.
+- If uploads are paused automatically (metered connection, battery) when the time comes, they stay
+  paused for that reason and resume when it ends; during set hours, at the limit of the period.
 
 ### Slower during set hours
 
@@ -169,8 +171,9 @@ during the working day and go at full speed at night. The period may run past mi
 06:00); with **Monday to Friday only**, only the periods that start on a weekday count.
 
 - The limit is for each mount, like any limit, and it is checked every 20 seconds.
-- A limit you chose for a mount wins over it. Choosing **Unlimited** (or **Resume all at full
-  speed**) during the period also wins, until the period ends.
+- A limit you chose for a mount wins over it, and so does a lower limit the mount has of its own
+  (`--bwlimit` in its options). Choosing **Unlimited** (or **Resume all at full speed**) during the
+  period also wins, until the period ends.
 - An automatic pause (metered connection, battery) and a pause for a while win over it too.
 - At the end of the period each mount goes back to its own limit, and the status bar says
   "Upload schedule: its period has ended". While it applies, "Upload schedule: limit of 1M until
@@ -184,12 +187,15 @@ and in the **Queue** menu, sends every file waiting its turn at once, in the ord
 files stay held. The compact panel has an **Upload now** button for the same while files wait.
 
 When nothing of what was waiting is left to upload, you get "Everything is on the server: You can
-shut down." (with the number of held files, if any). A paused mount sends nothing until it
-resumes; the status bar says so.
+shut down." (with the number of held files, if any). A file still being copied into the mount
+enters the queue only once the copy ends, and rclone does not tell about it before: wait for the
+copy to finish before choosing **Upload everything now**. Files being read from the mount (a download, a video playing) do
+not count. A paused mount sends nothing until it resumes, and the limit during set hours still
+applies; the status bar says when a mount is paused.
 
 On GNOME, while files upload, rclonefox also asks the desktop to warn before logging out or
-shutting down: the warning names rclonefox and "Files are still uploading to the cloud.", with a
-choice to go on anyway. KDE Plasma does not offer this to applications yet, so there is no warning
+shutting down, with the reason "Files are still uploading to the cloud." and a choice to go on
+anyway. KDE Plasma does not offer this to applications yet, so there is no warning
 there; nothing is lost either way, as rclone sends what was left the next time the mount starts.
 
 ## Priority rules

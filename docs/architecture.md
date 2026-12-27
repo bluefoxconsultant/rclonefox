@@ -318,23 +318,29 @@ After a restart the priority rules are also applied again to everything queued.
 
 **Automatic limits.** `_check_power`, every 20 seconds and after the Preferences, works out what
 rclonefox sets by itself: a pause on a metered network or on battery for every mount, else the
-limit during set hours for the mounts with no `limit` of their own (and no `schedule_off_until`
-still running). `_apply_auto_limits` then compares each answering mount with that target: before
+limit during set hours for the mounts with no `limit` set here, no `schedule_off_until` still
+running, and no lower limit of their own (`auto_prev`, or rclone's figure before the first
+automatic limit). `_apply_auto_limits` then compares each answering mount with that target: before
 the first automatic limit, `auto_paused` and `auto_prev` are written to disk; a mount whose rclone
-limit differs (it restarted) gets the target again; a flagged mount with no target any more goes
-back to `_limit_after_auto_pause`. If rclonefox is killed meanwhile, the next start sees the flag
+limit differs (it restarted) gets the target again; a flagged mount with no target any more is sent
+back to `_limit_after_auto_pause`, and keeps its flag until rclone shows that limit (a call that
+fails is sent again at the next check). If rclonefox is killed meanwhile, the next start sees the flag
 and does the same when the mount first answers (`_lift_stale_pause`). A clean quit lifts every
 automatic limit in `_end_auto_pause`.
 
 **Pause for a while.** `_pause_for` is an ordinary pause (`limit` = `1B`, remembered) plus
-`pause_until` in the settings: the end time and the mounts it paused. `_check_power` ends it when
-the time is up, giving each of those still paused its `before_pause`. Any other limit chosen by
+`pause_until` in the settings: the end time and the mounts it paused. When the time is up,
+`_end_timed_pause` first writes each mount's `before_pause` back as its `limit` (so `_restore`
+puts that back after a mount restart), then sends it, unless an automatic pause or the schedule
+takes over; a mount stays on the list until rclone shows the limit, so one that
+does not answer yet is resumed once it does. Any other limit chosen by
 hand takes its mounts out of the list (`_leave_timed_pause`).
 
 **Upload everything now.** `_upload_now` plans a `first` over every waiting file that is not held
 (so their order is kept and every expiry is at or below 0), and notes the mounts concerned in
 `_send_wait`. `_watch_sending`, called by `refresh`, notifies once none of them has anything left
-but held files, and, on desktops whose portal honours it, holds a logout inhibition
+in `vfs/queue` but held files (rclone's list of transfers is not used: it holds downloads too;
+and a file still being written is not in the queue yet, which rclone gives no way to see), and, on desktops whose portal honours it, holds a logout inhibition
 (`power.hold_logout`) while any mount that is not paused has files to send.
 
 ## Rules, conflicts and cache checks

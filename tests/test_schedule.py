@@ -18,7 +18,7 @@ class Rates(unittest.TestCase):
         self.assertEqual(r("100"), 100 * 1024)          # a bare number is KiB
         self.assertEqual(r("1B"), 1)
         self.assertEqual(r(" off "), -1)
-        for bad in ("", "fast", "1 MB/s", "-5M", "1M:off", None):
+        for bad in ("", "fast", "1 MB/s", "-5M", "1M:off", "1 M", None):     # "1 M": a timetable to rclone
             self.assertIsNone(r(bad), bad)
 
     def test_a_schedule_limit_is_never_a_pause(self):

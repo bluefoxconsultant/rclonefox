@@ -111,7 +111,8 @@ class MainWindow(QMainWindow):
         self._auto_paused = None        # why uploads are paused automatically, if they are
         self._schedule_until = None     # datetime the upload schedule's period under way ends, if one is
         self._send_wait = set()         # mounts "Upload everything now" waits on, to say when all is sent
-        self._logout_hold = None        # the desktop's handle while it warns before logging out ("" if refused)
+        self._logout_hold = None        # the desktop's handle while it warns before logging out
+        self._logout_refused = False    # the desktop has no such warning: not asked again
         self._opened = {}               # mount name -> folders opened in Dolphin, to read again right away
         self._opened_at = {}            # (mount name, folder) -> time.monotonic() it was last read for that
         self.conflicts = {}             # mount name -> {path: reason}
@@ -828,8 +829,9 @@ class MainWindow(QMainWindow):
         held = schedule.timed_pause(self.cfg.get("pause_until"))
         if held and held[0] > time.time() and (name is None or name in held[1]):
             notes.append(tr("Paused until {0}").format(self._clock(held[0])))
-        if self._schedule_until and not self._auto_paused and (
-                name is None or self._auto_target(name, None, self.cfg["upload_schedule"]["rate"])):
+        rate = self.cfg["upload_schedule"]["rate"]
+        if self._schedule_until and not self._auto_paused and any(
+                self._auto_target(n, None, rate) for n in ([name] if name else self.states)):
             notes.append(tr("Upload schedule: limit of {0} until {1}").format(
                 self.cfg["upload_schedule"]["rate"], self._clock(self._schedule_until.timestamp())))
         return notes
@@ -1836,7 +1838,6 @@ class MainWindow(QMainWindow):
         """Automatic upload limits, every 20 seconds: a pause for a while that has ended, a pause on a
         metered connection or on battery, and the upload schedule. Each mount goes back to its own limit
         when they end."""
-        self._end_timed_pause()
         wanted = self.cfg.get("pause_on_metered") or self.cfg.get("pause_on_battery")
         reason = power.pause_reason(self.cfg) if wanted else None
         if reason != self._auto_paused:
@@ -1851,18 +1852,32 @@ class MainWindow(QMainWindow):
             self.say(tr("Upload schedule: limit of {0} until {1}").format(sched.get("rate"), self._clock(until.timestamp()))
                      if until else tr("Upload schedule: its period has ended"))
         self._schedule_until = until
-        self._apply_auto_limits(PAUSE_RATE if reason else None, sched.get("rate") if until else None)
+        pause, scheduled = PAUSE_RATE if reason else None, sched.get("rate") if until else None
+        self._end_timed_pause(pause, scheduled)
+        self._apply_auto_limits(pause, scheduled)
         self.refresh()
 
     def _auto_target(self, name, pause, scheduled):
         """The limit rclonefox sets on a mount by itself right now, or None. A pause covers every mount;
-        the schedule only those without a limit of their own."""
+        the schedule only those without a limit chosen here, nor one of their own (their service
+        file's --bwlimit) that is lower already."""
         if pause:
             return pause
         w = self.wanted.of(name)
-        if scheduled and not w["limit"] and w["schedule_off_until"] <= time.time():
-            return scheduled
-        return None
+        if not scheduled or w["limit"] or w["schedule_off_until"] > time.time():
+            return None
+        own = (w["auto_prev"] or -1) if w["auto_paused"] else self.states[name].upload_limit
+        if 1024 <= own <= (schedule.rate_bytes(scheduled) or 0):
+            return None
+        return scheduled
+
+    @staticmethod
+    def _shows(st, rate):
+        """True when rclone reports the mount at this limit."""
+        wanted = schedule.rate_bytes(rate)
+        if wanted is not None and 0 <= wanted < 1024:
+            return st.paused
+        return wanted is not None and st.upload_limit == wanted
 
     def _apply_auto_limits(self, pause, scheduled):
         apply, lift, noted = {}, [], False
@@ -1881,8 +1896,13 @@ class MainWindow(QMainWindow):
                 if (not st.paused) if target == PAUSE_RATE else st.upload_limit != schedule.rate_bytes(target):
                     apply.setdefault(target, []).append(n)
             elif w["auto_paused"]:
-                w["auto_paused"], noted = False, True
-                lift.append(n)
+                back = self._limit_after_auto_pause(n)
+                if self._shows(st, back):
+                    w["auto_paused"], noted = False, True       # lifted, as rclone shows
+                else:
+                    lift.append(n)      # sent again at the next check until it shows (a call can fail)
+                    if schedule.rate_bytes(back) is None:
+                        w["auto_paused"], noted = False, True   # a limit we cannot read back: sent once
         if noted:
             self.wanted.save()
         for target, names in apply.items():
@@ -1923,6 +1943,8 @@ class MainWindow(QMainWindow):
 
     def _pause_for(self, hours):
         """Pause every mount for a while: uploads start again by themselves when the time is up."""
+        if not self.mounts:
+            return
         held = schedule.timed_pause(self.cfg.get("pause_until"))
         names = [n for n in self.mounts if self.wanted.of(n)["limit"] != PAUSE_RATE or (held and n in held[1])]
         until = time.time() + hours * 3600
@@ -1936,22 +1958,40 @@ class MainWindow(QMainWindow):
         held = schedule.timed_pause(self.cfg.get("pause_until"))
         if held and set(names) & set(held[1]):
             left = [n for n in held[1] if n not in names]
-            self._save_timed_pause({"until": held[0], "mounts": left} if left else {})
+            self._save_timed_pause(dict(self.cfg["pause_until"], mounts=left) if left else {})
 
-    def _end_timed_pause(self):
+    def _end_timed_pause(self, pause, scheduled):
+        """When the time is up: each mount it paused gets back the limit it had, written down first (so
+        that a mount restart puts that back, not the pause). A mount stays on the list until rclone
+        shows the limit, so a mount not answering yet (rclonefox starting before it) is not left paused.
+        An automatic pause or the schedule under way takes over instead."""
         held = schedule.timed_pause(self.cfg.get("pause_until"))
         if held is None:
             if self.cfg.get("pause_until"):
                 self._save_timed_pause({})
             return
-        if held[0] > time.time():
+        until, names = held
+        if until > time.time():
             return
-        self._save_timed_pause({})
-        resumed = [n for n in held[1] if n in self.mounts and self.wanted.of(n)["limit"] == PAUSE_RATE]
-        for n in resumed:
-            self._set_limit(self.wanted.of(n)["before_pause"] or "off", names=[n], timed=True)
-        if resumed:
+        resumed, left = [], []
+        for n in names:
+            if n not in self.mounts:
+                continue
+            w, st = self.wanted.of(n), self.states[n]
+            if w["limit"] == PAUSE_RATE:
+                before = w["before_pause"] or "off"
+                w["limit"], w["before_pause"] = (None if before == "off" else before), None
+                resumed.append(n)
+            if not (st.snap and st.snap.ok):
+                left.append(n)
+            elif not self._auto_target(n, pause, scheduled) and not self._shows(st, w["limit"] or "off"):
+                self._set_limit(w["limit"] or "off", names=[n], remember=False)
+                if schedule.rate_bytes(w["limit"] or "off") is not None:
+                    left.append(n)      # a limit we cannot read back is sent once
+        if resumed:                     # only at the first check after the end: their limit is written then
+            self.wanted.save()
             self.notify(tr("Uploads resumed"), tr("The pause you set has ended."), bad=False)
+        self._save_timed_pause({"until": until, "mounts": left} if left else {})
 
     # ------------------------------------------------------ upload everything now
     def _upload_now(self):
@@ -1961,7 +2001,7 @@ class MainWindow(QMainWindow):
             if not (st.snap and st.snap.ok):
                 continue
             movable = [q for q in st.queue if not q.get("uploading") and q["expiry"] < rc.HELD_ABOVE]
-            if movable or any(q.get("uploading") for q in st.queue) or st.snap.stats.get("transferring"):
+            if movable or any(q.get("uploading") for q in st.queue):     # downloads are not in the queue
                 waiting.append(n)
             if any(q["expiry"] > 0 for q in movable):
                 jobs.append((self.mounts[n], rc.plan("first", st.queue, [q["id"] for q in movable])))
@@ -1986,20 +2026,24 @@ class MainWindow(QMainWindow):
             return False                # the mount is gone
         if not (st.snap and st.snap.ok):
             return True
-        return bool(st.snap.stats.get("transferring")) or any(q["expiry"] < rc.HELD_ABOVE for q in st.queue)
+        # files uploading stay in the queue until done; rclone's list of transfers also holds downloads
+        return any(q["expiry"] < rc.HELD_ABOVE for q in st.queue)
 
     def _watch_sending(self):
         """After "Upload everything now": say once all is on the server. While files upload on a desktop
         that honours it (GNOME), have it warn before logging out."""
         if self._send_wait and not any(self._still_sending(n) for n in self._send_wait):
+            # a file still being copied into the mount is not in the queue until it is closed, and rclone
+            # tells nothing of files open (vfs/stats "inUse" counts users of the mount, not files)
             self._send_wait = set()
             self.notify(tr("Everything is on the server"),
                         (tr("You can shut down.") + " " + self._held_note()).strip(), bad=False)
-        if not power.logout_guard_works():
+        if not power.logout_guard_works() or self._logout_refused:
             return
         busy = any(st.snap and st.snap.ok and not st.paused and self._still_sending(n) for n, st in self.states.items())
         if busy and self._logout_hold is None:
             self._logout_hold = power.hold_logout(tr("Files are still uploading to the cloud."))
+            self._logout_refused = not self._logout_hold      # no portal here: not asked again
         elif not busy and self._logout_hold is not None:
             power.let_logout(self._logout_hold)
             self._logout_hold = None
@@ -2182,13 +2226,15 @@ class MainWindow(QMainWindow):
         path = QUrl(url).toLocalFile()
         if not path or self._auto_paused or self._stop_work.is_set():
             return
-        path = os.path.abspath(path)
+        path = os.path.realpath(path)
+        found = []          # the innermost mount wins: one may be mounted inside another
         for name, mount in self.mounts.items():
-            root = os.path.abspath(mount.mountpoint) if mount.mountpoint else ""
+            root = os.path.realpath(mount.mountpoint) if mount.mountpoint else ""
             if root and (path == root or path.startswith(root.rstrip(os.sep) + os.sep)):
-                break
-        else:
+                found.append((len(root), name, root))
+        if not found:
             return
+        _length, name, root = max(found)
         if name in self._quiet or autorefresh.settings_for(self.cfg, name)[0] <= 0:
             return              # reading the folders in use again is turned off for this mount
         rel = os.path.relpath(path, root)

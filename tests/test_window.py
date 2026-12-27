@@ -98,6 +98,7 @@ class WindowTest(unittest.TestCase):
             except FileNotFoundError:
                 pass
         self.calls = []
+        self.failing = set()            # (mount name, method) that rclone does not answer
         self.reason = None
         cfg = config.load()
         cfg.update(scan_on_launch=False, check_conflicts=False, scan_every_minutes=0, sweep_hours=0,
@@ -131,6 +132,8 @@ class WindowTest(unittest.TestCase):
 
     def rc_call(self, mount, method, params=None, timeout=4):
         self.calls.append((mount.name, method, dict(params or {})))
+        if (mount.name, method) in self.failing:
+            raise rc.RcError("connection refused")
         if method == "vfs/refresh":
             folder = (params or {}).get("dir", "")
             return {"result": {folder: "OK"}}
@@ -166,15 +169,42 @@ class Limits(WindowTest):
         self.w.cfg["upload_schedule"]["on"] = False
         self.w._check_power()
         self.assertEqual(self.limits(), [("A", "off")])
+        self.assertTrue(self.w.wanted.of("A")["auto_paused"])     # until rclone shows it
+        self.w.states["A"].snap = snap(limit=-1)
+        self.w._check_power()
         self.assertFalse(self.w.wanted.of("A")["auto_paused"])
 
-    def test_a_mount_s_own_limit_comes_back_after_the_schedule(self):
+    def test_a_lower_limit_of_the_mount_s_own_is_left_alone(self):
         self.w.states["A"].snap = snap(limit=300 * 1024)      # its own --bwlimit in the service file
         self.set_schedule()
         self.w._check_power()
+        self.assertEqual(self.limits("A"), [])
+        self.assertNotIn("Upload schedule", " ".join(self.w._limit_notes("A")))
+
+    def test_a_higher_limit_of_the_mount_s_own_comes_back_after_the_schedule(self):
+        self.w.states["A"].snap = snap(limit=5 * 1024 ** 2)
+        self.set_schedule()
+        self.w._check_power()
+        self.assertEqual(self.limits("A"), [("A", "1M:off")])
+        self.w.states["A"].snap = snap(limit=1024 ** 2)
+        self.w._check_power()                                  # still lower than its own: stays
+        self.assertEqual(self.limits("A"), [("A", "1M:off")])
         self.w.cfg["upload_schedule"]["on"] = False
         self.w._check_power()
-        self.assertEqual(self.limits("A")[-1], ("A", f"{300 * 1024}B:off"))
+        self.assertEqual(self.limits("A")[-1], ("A", f"{5 * 1024 ** 2}B:off"))
+
+    def test_a_lift_that_fails_is_tried_again(self):
+        self.set_schedule()
+        self.w._check_power()
+        self.w.states["A"].snap = snap(limit=1024 ** 2)
+        self.w.cfg["upload_schedule"]["on"] = False
+        self.failing.add(("A", "core/bwlimit"))
+        self.w._check_power()
+        self.assertTrue(self.w.wanted.of("A")["auto_paused"])
+        self.failing.clear()
+        del self.calls[:]
+        self.w._check_power()
+        self.assertEqual(self.limits("A"), [("A", "off")])
 
     def test_unlimited_chosen_by_hand_wins_until_the_period_ends(self):
         self.set_schedule()
@@ -240,14 +270,48 @@ class TimedPause(WindowTest):
         self.assertEqual(sorted(held[1]), ["A", "B"])
         self.assertEqual(config.load()["pause_until"], self.w.cfg["pause_until"])     # survives a restart
         self.assertIn("Paused until", self.w.tray.toolTip())
+        for n in ("A", "B"):
+            self.w.states[n].snap = snap(limit=1)
         del self.calls[:]
         self.w._check_power()
         self.assertEqual(self.limits(), [])                    # not yet
         self.w.cfg["pause_until"]["until"] = time.time() - 1
         self.w._check_power()
         self.assertEqual(sorted(self.limits()), [("A", "off"), ("B", "5M:off")])
-        self.assertEqual(self.w.cfg["pause_until"], {})
+        self.assertEqual((self.w.wanted.of("A")["limit"], self.w.wanted.of("B")["limit"]), (None, "5M"))
         self.assertIn(("Uploads resumed", "The pause you set has ended."), self.told)
+        self.w.states["A"].snap, self.w.states["B"].snap = snap(limit=-1), snap(limit=5 * 1024 ** 2)
+        self.w._check_power()
+        self.assertEqual(self.w.cfg["pause_until"], {})        # done once rclone shows it
+        self.assertEqual(len([t for t in self.told if t[0] == "Uploads resumed"]), 1)
+
+    def test_a_mount_not_answering_when_the_pause_ends_is_resumed_once_it_answers(self):
+        self.w._pause_for(1)
+        self.w.states["A"].snap = Snapshot()                   # rclonefox started before the mount
+        self.w.states["B"].snap = snap(limit=1)
+        self.w.cfg["pause_until"]["until"] = time.time() - 1
+        del self.calls[:]
+        self.w._check_power()
+        self.assertEqual(self.limits(), [("B", "off")])
+        self.assertIsNone(self.w.wanted.of("A")["limit"])      # a restart of the mount no longer pauses it
+        self.assertIn("A", self.w.cfg["pause_until"]["mounts"])
+        self.w.states["A"].snap = snap(limit=1)                 # it answers, still paused
+        self.w._check_power()
+        self.assertIn(("A", "off"), self.limits())
+
+    def test_the_end_of_a_pause_during_a_metered_connection_sends_nothing(self):
+        self.w._pause_for(1)
+        for n in ("A", "B"):
+            self.w.states[n].snap = snap(limit=1)
+        self.reason = "metered connection"
+        self.w.cfg["pause_until"]["until"] = time.time() - 1
+        del self.calls[:]
+        self.w._check_power()
+        self.assertEqual(self.limits(), [])                    # still paused, now for the connection
+        self.assertEqual(self.w.cfg["pause_until"], {})
+        self.reason = None
+        self.w._check_power()
+        self.assertEqual(sorted(self.limits()), [("A", "off"), ("B", "off")])
 
     def test_a_mount_paused_before_stays_paused(self):
         self.w._set_limit(PAUSE_RATE, names=["B"])
@@ -268,8 +332,20 @@ class TimedPause(WindowTest):
         self.w._set_limit(PAUSE_RATE, win.ALL)                 # a pause with no end, for all
         self.assertEqual(self.w.cfg["pause_until"], {})
 
-    def test_the_preferences_do_not_undo_it(self):
-        self.assertIn("pause_until", win.KEPT_ELSEWHERE)
+    def test_the_preferences_dialog_does_not_undo_it(self):
+        self.w._pause_for(1)
+        kept = dict(self.w.cfg["pause_until"])
+
+        class Accepted:
+            def __init__(self, parent, cfg, launcher):
+                self.cfg = dict(cfg, pause_until={})        # what the dialog had when it opened
+            def exec(self):
+                return win.QDialog.DialogCode.Accepted
+            def result_config(self):
+                return self.cfg
+        with mock.patch.object(win, "SettingsDialog", Accepted):
+            self.w._preferences()
+        self.assertEqual(config.load()["pause_until"], kept)
 
 
 class UploadNow(WindowTest):
@@ -292,6 +368,12 @@ class UploadNow(WindowTest):
         self.assertIn("1 file", self.told[0][1])
         self.assertEqual(self.w._send_wait, set())
 
+    def test_a_download_is_not_an_upload(self):
+        self.w.states["A"].snap = snap(transferring=[{"name": "film.mkv"}])     # read from the mount
+        self.w._upload_now()
+        self.assertEqual(self.told[0], ("Everything is on the server", "Nothing is waiting to upload."))
+        self.assertFalse(self.w._still_sending("A"))
+
     def test_nothing_waiting_says_so_at_once(self):
         self.w._upload_now()
         self.assertEqual(self.told[0], ("Everything is on the server", "Nothing is waiting to upload."))
@@ -309,6 +391,15 @@ class UploadNow(WindowTest):
             self.w.refresh()
             self.assertEqual(held[-1], ("let", "h1"))
             self.assertIsNone(self.w._logout_hold)
+
+    def test_a_desktop_without_the_warning_is_not_asked_again(self):
+        asked = []
+        with mock.patch.object(win.power, "logout_guard_works", lambda: True), \
+                mock.patch.object(win.power, "hold_logout", lambda reason: asked.append(reason) or ""):
+            for queue in ([item(1, 5)], [], [item(2, 5)]):       # busy, idle, busy again
+                self.w.states["A"].snap = snap(queue)
+                self.w.refresh()
+        self.assertEqual(len(asked), 1)
 
 
 class FoldersOpened(WindowTest):
@@ -329,6 +420,21 @@ class FoldersOpened(WindowTest):
         self.assertEqual(self.refreshed(), ["Docs"])           # not again so soon
         self.w._folder_opened("file://" + os.path.join(self.root, "A"))
         self.assertEqual(self.refreshed(), ["Docs", ""])
+
+    def test_the_innermost_of_nested_mounts_and_links_are_followed(self):
+        inner = Mount(name="C", url="unix:///nowhere/C.sock", mountpoint=os.path.join(self.root, "A", "Docs"))
+        os.makedirs(os.path.join(inner.mountpoint, "Sub"))
+        self.mount_list.append(inner)
+        self.w.reload_mounts()
+        self.w.states["C"].snap = snap()
+        self.w._folder_opened("file://" + os.path.join(self.root, "A", "Docs", "Sub"))
+        read = [(n, p.get("dir", "")) for n, m, p in self.calls if m == "vfs/refresh"]
+        self.assertEqual(read[0], ("C", "Sub"))                 # the opened folder first, on the inner mount
+        self.assertNotIn(("A", "Docs/Sub"), read)
+        link = os.path.join(self.root, "link-to-B")
+        os.symlink(os.path.join(self.root, "B"), link)
+        self.w._folder_opened("file://" + os.path.join(link, "Docs"))
+        self.assertIn(("B", "Docs"), [(n, p.get("dir")) for n, m, p in self.calls if m == "vfs/refresh"])
 
     def test_folders_elsewhere_and_turned_off_mounts_are_left_alone(self):
         self.w._folder_opened("file://" + self.root)

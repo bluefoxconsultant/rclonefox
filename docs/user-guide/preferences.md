@@ -61,8 +61,9 @@ itself, in two ways:
 A folder whose content changed since it was last read is announced to the file managers: Dolphin
 shows the new listing at once. For a folder opened in Dolphin and the folders in use, a change is
 an item added, deleted or renamed, or a file changed in place (its size or modification time). The
-whole-mount pass compares the names only, which spares a lookup for each file: a file changed in
-place shows there once its folder is in use, or with Refresh folder. The header of a mount says
+whole-mount pass compares the names only, which spares a lookup for each file (except in the
+folders last read as folders in use, which it compares in full too): a file changed in place
+elsewhere shows once its folder is in use, or with Refresh folder. The header of a mount says
 when its folders were last read, for example "Read again from the server: folders in use 3 min
 ago, whole mount 2 h 05 min ago". None of this runs while uploads are [paused automatically](problems-and-conflicts.md#automatic-pause)
 on a metered connection or on battery. Google Drive, OneDrive and Dropbox tell rclone what changed

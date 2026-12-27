@@ -7,7 +7,8 @@ The window applies them and puts each mount back to its own limit when they end.
 import datetime
 import re
 
-_RATE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*([bkmgtp]?)\s*$", re.IGNORECASE)
+# no space inside: rclone reads "1 M" as a timetable, and refuses it
+_RATE = re.compile(r"^\s*(\d+(?:\.\d+)?)([bkmgtp]?)\s*$", re.IGNORECASE)
 _UNITS = {"b": 1, "": 1024, "k": 1024, "m": 1024 ** 2, "g": 1024 ** 3, "t": 1024 ** 4, "p": 1024 ** 5}
 _TIME = re.compile(r"^\s*([01]?\d|2[0-3]):([0-5]\d)\s*$")
 MIN_RATE = 1024             # a smaller limit reads as a pause (state.PAUSED_BELOW)

@@ -56,7 +56,7 @@ def hold_logout(reason):
     if not bus.isConnected():
         return ""
     portal = QDBusInterface(PORTAL, "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Inhibit", bus)
-    portal.setTimeout(3000)
+    portal.setTimeout(1000)         # asked from the window's thread
     reply = portal.call("Inhibit", "", QDBusArgument(INHIBIT_LOGOUT, QMetaType.Type.UInt.value), {"reason": reason})
     args = reply.arguments()
     if reply.errorName() or not args:
